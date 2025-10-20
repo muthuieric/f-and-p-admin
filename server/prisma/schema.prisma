@@ -1,0 +1,58 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Models for our application
+
+model Shipment {
+  id              String   @id @default(cuid())
+  trackingNumber  String   @unique
+  sender          String
+  receiverName    String
+  receiverPhone   String?
+  destination     String
+  status          String   @default("Pending")
+  signatureUrl    String?  // <-- THIS IS THE NEW FIELD
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model Driver {
+  id        String   @id @default(cuid())
+  name      String
+  phone     String   @unique
+  status    String   @default("Active")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  // Relation to Vehicle (a driver can be assigned to one vehicle)
+  Vehicle   Vehicle?
+}
+
+model Vehicle {
+  id           String  @id @default(cuid())
+  licensePlate String  @unique
+  type         String // Van, Motorbike, TukTuk
+  status       String  @default("Operational")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Relation to Driver (a vehicle can have one driver)
+  driverId     String?  @unique
+  driver       Driver?  @relation(fields: [driverId], references: [id])
+}
+
+model Route {
+  id          String @id @default(cuid())
+  name        String // e.g., "Jogoo Road -> Ruai"
+  description String
+  createdAt   DateTime @default(now())
+}
