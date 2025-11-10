@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { Inter } from "next/font/google";
-import { Sidebar } from "@/components/sidebar"; // Import the new component
+import { Sidebar } from "@/components/sidebar"; 
+import 'leaflet/dist/leaflet.css';
+
 
 const inter = Inter({ subsets: ["latin"] });
 

@@ -1,7 +1,7 @@
 "use client"; 
 
 import { useState, useEffect } from "react";
-import { PlusCircle, MoreHorizontal, Loader2 } from "lucide-react";
+import { PlusCircle, MoreHorizontal, Loader2, Mail } from "lucide-react"; // Added Mail icon
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -65,8 +65,9 @@ type Driver = {
   id: string;
   name: string;
   phone: string;
+  email: string; // Added email field
   status: string;
-  Vehicle: Vehicle | null; // From Prisma's 'include'
+  Vehicle: Vehicle | null;
 };
 
 const getStatusVariant = (status: string): "default" | "secondary" | "destructive" | "outline" => {
@@ -83,7 +84,7 @@ export default function DriversPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [formData, setFormData] = useState({ name: '', phone: '', status: 'Active' });
+  const [formData, setFormData] = useState({ name: '', phone: '', email: '', status: 'Active' }); // Added email to form
   const [editingDriver, setEditingDriver] = useState<Driver | null>(null);
   const [isFormDialogOpen, setIsFormDialogOpen] = useState(false);
   
@@ -114,10 +115,11 @@ export default function DriversPage() {
       setFormData({
         name: editingDriver.name,
         phone: editingDriver.phone,
+        email: editingDriver.email, // Populate email on edit
         status: editingDriver.status,
       });
     } else {
-      setFormData({ name: '', phone: '', status: 'Active' });
+      setFormData({ name: '', phone: '', email: '', status: 'Active' }); // Reset email on add
     }
   }, [editingDriver, isFormDialogOpen]);
 
@@ -131,8 +133,9 @@ export default function DriversPage() {
   };
 
   const handleSubmit = async () => {
-    if (!formData.name || !formData.phone) {
-      alert("Please fill out name and phone fields.");
+    // Added email to validation
+    if (!formData.name || !formData.phone || !formData.email) {
+      alert("Please fill out name, phone, and email fields.");
       return;
     }
 
@@ -143,7 +146,7 @@ export default function DriversPage() {
       const response = await fetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData),
+        body: JSON.stringify(formData), // formData now includes email
       });
 
       if (!response.ok) {
@@ -216,6 +219,11 @@ export default function DriversPage() {
                   <Label htmlFor="phone" className="text-right">Phone</Label>
                   <Input id="phone" value={formData.phone} onChange={handleInputChange} className="col-span-3" />
                 </div>
+                {/* --- THIS IS THE NEW FIELD --- */}
+                <div className="grid grid-cols-4 items-center gap-4">
+                  <Label htmlFor="email" className="text-right">Email</Label>
+                  <Input id="email" value={formData.email} onChange={handleInputChange} placeholder="driver@email.com" className="col-span-3" />
+                </div>
                 <div className="grid grid-cols-4 items-center gap-4">
                   <Label htmlFor="status" className="text-right">Status</Label>
                    <Select value={formData.status} onValueChange={handleSelectChange}>
@@ -251,6 +259,7 @@ export default function DriversPage() {
                       <TableHead>Driver ID</TableHead>
                       <TableHead>Name</TableHead>
                       <TableHead>Phone</TableHead>
+                      <TableHead>Email</TableHead> {/* --- NEW COLUMN --- */}
                       <TableHead>Assigned Vehicle</TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead><span className="sr-only">Actions</span></TableHead>
@@ -259,9 +268,10 @@ export default function DriversPage() {
                   <TableBody>
                     {drivers.map((driver) => (
                       <TableRow key={driver.id}>
-                        <TableCell className="font-medium">{driver.id}</TableCell>
+                        <TableCell className="font-medium">{driver.id.slice(-6).toUpperCase()}</TableCell>
                         <TableCell>{driver.name}</TableCell>
                         <TableCell>{driver.phone}</TableCell>
+                        <TableCell>{driver.email}</TableCell> {/* --- NEW CELL --- */}
                         <TableCell>{driver.Vehicle?.licensePlate || 'Unassigned'}</TableCell>
                         <TableCell><Badge variant={getStatusVariant(driver.status)}>{driver.status}</Badge></TableCell>
                         <TableCell>
@@ -303,4 +313,3 @@ export default function DriversPage() {
     </>
   );
 }
-

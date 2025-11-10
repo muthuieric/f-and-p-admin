@@ -20,7 +20,7 @@ model Shipment {
   receiverPhone   String?
   destination     String
   status          String   @default("Pending")
-  signatureUrl    String?  // <-- THIS IS THE NEW FIELD
+  signatureUrl    String?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 }
@@ -29,12 +29,13 @@ model Driver {
   id        String   @id @default(cuid())
   name      String
   phone     String   @unique
+  email     String   @unique // The new field
   status    String   @default("Active")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   
-  // Relation to Vehicle (a driver can be assigned to one vehicle)
   Vehicle   Vehicle?
+  locations Location[]
 }
 
 model Vehicle {
@@ -45,7 +46,6 @@ model Vehicle {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  // Relation to Driver (a vehicle can have one driver)
   driverId     String?  @unique
   driver       Driver?  @relation(fields: [driverId], references: [id])
 }
@@ -56,3 +56,17 @@ model Route {
   description String
   createdAt   DateTime @default(now())
 }
+
+model Location {
+  id        String   @id @default(cuid())
+  latitude  Float
+  longitude Float
+  createdAt DateTime @default(now())
+
+  // Relation to the Driver
+  driverId String
+  driver   Driver   @relation(fields: [driverId], references: [id])
+
+  @@index([driverId, createdAt]) // Add an index for faster lookups
+}
+
