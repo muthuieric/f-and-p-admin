@@ -1,29 +1,24 @@
 import { Router } from 'express';
-// --- THIS IS THE FIX ---
-// We import the CommonJS Clerk package using the method the error log suggested
-import pkg from '@clerk/nextjs/server';
-const { auth, clerkClient } = pkg;
-// -----------------------
+// --- THIS IS THE NEW, CORRECT IMPORT ---
+import { requireAuth, clerkClient } from '@clerk/express';
+// ---------------------------------
 import prisma from '../db.js';
 
 const router = Router();
 
 // A helper function to verify if the caller is an admin
-const isAdmin = async (req, res, next) => {
-  try {
-    // We get the auth token from the 'Authorization' header
-    const { sessionClaims } = auth(req); 
-    if (sessionClaims?.metadata?.role !== 'admin') {
-      return res.status(403).json({ error: 'Not Authorized' });
-    }
-    next();
-  } catch (error) {
-    return res.status(401).json({ error: 'Unauthorized' });
+const isAdmin = (req, res, next) => {
+  // The ClerkExpressWithAuth middleware in index.js already
+  // added 'req.auth' for us.
+  if (req.auth.claims?.publicMetadata?.role !== 'admin') {
+    return res.status(403).json({ error: 'Not Authorized' });
   }
+  next();
 };
 
 // POST /api/users/set-role
-router.post('/set-role', isAdmin, async (req, res) => {
+// We chain the middleware: first, require a login, then check if they are an admin
+router.post('/set-role', requireAuth(), isAdmin, async (req, res) => {
   const { id, role } = req.body;
 
   try {
@@ -71,7 +66,7 @@ router.post('/set-role', isAdmin, async (req, res) => {
 });
 
 // POST /api/users/remove-role
-router.post('/remove-role', isAdmin, async (req, res) => {
+router.post('/remove-role', requireAuth(), isAdmin, async (req, res) => {
   const { id } = req.body;
 
   try {
