@@ -61,11 +61,21 @@ type Shipment = {
   trackingNumber: string;
   status: string;
   sender: string;
+  senderEmail: string | null;
   receiverName: string;
   receiverPhone: string | null;
   destination: string;
-  signatureUrl: string | null; // Added the signature URL field
+  signatureUrl: string | null;
   createdAt: string;
+  driverId: string | null;
+  // --- THIS IS THE FIX ---
+  // We no longer expect the 'driver' object in the main list
+  // driver: Driver | null; 
+};
+
+type Driver = {
+  id: string;
+  name: string;
 };
 
 const getStatusVariant = (status: string): "default" | "secondary" | "destructive" | "outline" => {
@@ -80,10 +90,21 @@ const getStatusVariant = (status: string): "default" | "secondary" | "destructiv
 
 export default function ShipmentsPage() {
   const [shipments, setShipments] = useState<Shipment[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [drivers, setDrivers] = useState<Driver[]>([]);
+  
+  const [shipmentsLoading, setShipmentsLoading] = useState(true);
+  const [driversLoading, setDriversLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [formData, setFormData] = useState({ sender: '', receiverName: '', receiverPhone: '', destination: '', status: 'Pending' });
+  const [formData, setFormData] = useState({ 
+    sender: '', 
+    senderEmail: '',
+    receiverName: '', 
+    receiverPhone: '', 
+    destination: '', 
+    status: 'Pending',
+    driverId: 'unassigned'
+  });
   const [editingShipment, setEditingShipment] = useState<Shipment | null>(null);
   const [isFormDialogOpen, setIsFormDialogOpen] = useState(false);
   
@@ -91,35 +112,60 @@ export default function ShipmentsPage() {
   const [shipmentToDelete, setShipmentToDelete] = useState<Shipment | null>(null);
 
   const fetchShipments = async () => {
-    setIsLoading(true);
-    setError(null);
+    setShipmentsLoading(true);
     try {
-      const response = await fetch(`${API_URL}/shipments`);
-      if (!response.ok) throw new Error('Failed to fetch shipments.');
-      const data = await response.json();
-      setShipments(data);
+      const shipmentsRes = await fetch(`${API_URL}/shipments`);
+      if (!shipmentsRes.ok) throw new Error(`Failed to fetch shipments: ${shipmentsRes.statusText}`);
+      const shipmentsData = await shipmentsRes.json();
+      setShipments(shipmentsData);
     } catch (err: any) {
       setError(err.message);
     } finally {
-      setIsLoading(false);
+      setShipmentsLoading(false);
+    }
+  };
+
+  const fetchDrivers = async () => {
+    setDriversLoading(true);
+    try {
+      const driversRes = await fetch(`${API_URL}/drivers`);
+      if (!driversRes.ok) throw new Error(`Failed to fetch drivers: ${driversRes.statusText}`);
+      const driversData = await driversRes.json();
+      setDrivers(driversData);
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setDriversLoading(false);
     }
   };
 
   useEffect(() => {
+    setError(null); 
     fetchShipments();
+    fetchDrivers();
   }, []);
 
   useEffect(() => {
     if (editingShipment) {
       setFormData({
         sender: editingShipment.sender,
+        senderEmail: editingShipment.senderEmail || '',
         receiverName: editingShipment.receiverName,
         receiverPhone: editingShipment.receiverPhone || '',
         destination: editingShipment.destination,
         status: editingShipment.status,
+        driverId: editingShipment.driverId || 'unassigned'
       });
     } else {
-      setFormData({ sender: '', receiverName: '', receiverPhone: '', destination: '', status: 'Pending' });
+      setFormData({ 
+        sender: '', 
+        senderEmail: '',
+        receiverName: '', 
+        receiverPhone: '', 
+        destination: '', 
+        status: 'Pending',
+        driverId: 'unassigned'
+      });
     }
   }, [editingShipment, isFormDialogOpen]);
 
@@ -128,8 +174,8 @@ export default function ShipmentsPage() {
     setFormData(prev => ({ ...prev, [id]: value }));
   };
 
-  const handleSelectChange = (value: string) => {
-    setFormData(prev => ({ ...prev, status: value }));
+  const handleSelectChange = (id: 'status' | 'driverId', value: string) => {
+    setFormData(prev => ({ ...prev, [id]: value }));
   };
 
   const handleSubmit = async () => {
@@ -141,11 +187,17 @@ export default function ShipmentsPage() {
     const method = editingShipment ? 'PUT' : 'POST';
     const url = editingShipment ? `${API_URL}/shipments/${editingShipment.id}` : `${API_URL}/shipments`;
 
+    const body = {
+      ...formData,
+      driverId: formData.driverId === 'unassigned' ? null : formData.driverId,
+      senderEmail: formData.senderEmail || null
+    };
+
     try {
       const response = await fetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData),
+        body: JSON.stringify(body),
       });
 
       if (!response.ok) {
@@ -155,7 +207,7 @@ export default function ShipmentsPage() {
       
       setIsFormDialogOpen(false);
       setEditingShipment(null);
-      await fetchShipments();
+      await fetchShipments(); // Just refresh shipments
     } catch (err: any) {
       alert(`Error: ${err.message}`);
     }
@@ -176,7 +228,7 @@ export default function ShipmentsPage() {
       
       setIsDeleteDialogOpen(false);
       setShipmentToDelete(null);
-      await fetchShipments();
+      await fetchShipments(); // Just refresh shipments
     } catch (err: any) {
       alert(`Error: ${err.message}`);
     }
@@ -220,6 +272,10 @@ export default function ShipmentsPage() {
                   <Input id="sender" value={formData.sender} onChange={handleInputChange} className="col-span-3" />
                 </div>
                 <div className="grid grid-cols-4 items-center gap-4">
+                  <Label htmlFor="senderEmail" className="text-right">Sender Email</Label>
+                  <Input id="senderEmail" value={formData.senderEmail || ''} onChange={handleInputChange} placeholder="(For delivery alerts)" className="col-span-3" />
+                </div>
+                <div className="grid grid-cols-4 items-center gap-4">
                   <Label htmlFor="receiverName" className="text-right">Receiver Name</Label>
                   <Input id="receiverName" value={formData.receiverName} onChange={handleInputChange} className="col-span-3" />
                 </div>
@@ -233,13 +289,31 @@ export default function ShipmentsPage() {
                 </div>
                 <div className="grid grid-cols-4 items-center gap-4">
                   <Label htmlFor="status" className="text-right">Status</Label>
-                   <Select value={formData.status} onValueChange={handleSelectChange}>
+                   <Select value={formData.status} onValueChange={(value) => handleSelectChange('status', value)}>
                     <SelectTrigger className="col-span-3"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="Pending">Pending</SelectItem>
                       <SelectItem value="In Transit">In Transit</SelectItem>
                       <SelectItem value="Delivered">Delivered</SelectItem>
                       <SelectItem value="Delayed">Delayed</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid grid-cols-4 items-center gap-4">
+                  <Label htmlFor="driverId" className="text-right">Assign Driver</Label>
+                   <Select value={formData.driverId} onValueChange={(value) => handleSelectChange('driverId', value)}>
+                    <SelectTrigger className="col-span-3">
+                      <SelectValue placeholder="Select a driver" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="unassigned">Unassigned</SelectItem>
+                      {driversLoading ? (
+                        <SelectItem value="loading" disabled>Loading drivers...</SelectItem>
+                      ) : (
+                        drivers.map(driver => (
+                          <SelectItem key={driver.id} value={driver.id}>{driver.name}</SelectItem>
+                        ))
+                      )}
                     </SelectContent>
                   </Select>
                 </div>
@@ -258,7 +332,7 @@ export default function ShipmentsPage() {
             <CardDescription>A list of all shipments in the system.</CardDescription>
           </CardHeader>
           <CardContent>
-            {isLoading ? (
+            {shipmentsLoading ? (
                 <div className="flex justify-center items-center py-8"><Loader2 className="h-8 w-8 animate-spin" /></div>
             ) : error ? (
                 <div className="text-red-600 text-center py-8">{error}</div>
@@ -269,8 +343,11 @@ export default function ShipmentsPage() {
                       <TableHead>Tracking #</TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead>Sender</TableHead>
+                      <TableHead>Sender Email</TableHead> 
                       <TableHead>Receiver</TableHead>
-                      <TableHead>POD</TableHead> {/* New Column */}
+                      {/* --- THIS IS THE FIX --- */}
+                      <TableHead>Driver ID</TableHead>
+                      <TableHead>POD</TableHead>
                       <TableHead><span className="sr-only">Actions</span></TableHead>
                     </TableRow>
                   </TableHeader>
@@ -280,8 +357,10 @@ export default function ShipmentsPage() {
                         <TableCell className="font-medium">{shipment.trackingNumber}</TableCell>
                         <TableCell><Badge variant={getStatusVariant(shipment.status)}>{shipment.status}</Badge></TableCell>
                         <TableCell>{shipment.sender}</TableCell>
+                        <TableCell>{shipment.senderEmail || 'N/A'}</TableCell>
                         <TableCell>{shipment.receiverName}</TableCell>
-                        {/* New Cell with conditional link */}
+                        {/* --- THIS IS THE FIX --- */}
+                        <TableCell>{shipment.driverId ? shipment.driverId.slice(-6).toUpperCase() : 'N/A'}</TableCell>
                         <TableCell>
                           {shipment.signatureUrl ? (
                             <a href={shipment.signatureUrl} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline flex items-center">
@@ -308,7 +387,7 @@ export default function ShipmentsPage() {
                   </TableBody>
                 </Table>
             )}
-            {shipments.length === 0 && !isLoading && !error && (
+            {shipments.length === 0 && !shipmentsLoading && !error && (
                 <div className="text-center py-8 text-gray-500">No shipments found.</div>
             )}
           </CardContent>
@@ -332,4 +411,3 @@ export default function ShipmentsPage() {
     </>
   );
 }
-

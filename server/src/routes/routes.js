@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import prisma from '../../src/db.js';
+import prisma from '../db.js';
 
 const router = Router();
 
@@ -14,7 +14,5 @@ router.get('/', async (req, res) => {
     res.status(500).json({ error: 'Failed to fetch routes' });
   }
 });
-
-// NOTE: We can add POST, PUT, DELETE endpoints later if dynamic route management is needed.
 
 export default router;

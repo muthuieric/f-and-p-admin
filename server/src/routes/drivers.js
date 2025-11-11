@@ -1,11 +1,9 @@
 import { Router } from 'express';
-import prisma from '../../src/db.js';
+import prisma from '../db.js'; // <-- This path is now correct
 
 const router = Router();
 
-// --- THIS IS THE NEW ENDPOINT ---
 // GET /api/drivers/by-email/:email
-// Fetches a driver's database profile using their email address
 router.get('/by-email/:email', async (req, res) => {
   try {
     const { email } = req.params;
@@ -22,13 +20,12 @@ router.get('/by-email/:email', async (req, res) => {
   }
 });
 
-
-// --- Existing GET, POST, PUT, DELETE routes are below ---
+// GET /api/drivers - Get all drivers
 router.get('/', async (req, res) => {
   try {
     const drivers = await prisma.driver.findMany({
       orderBy: { createdAt: 'desc' },
-      include: { Vehicle: true },
+      include: { Vehicle: true }, // Also fetch the vehicle assigned to the driver
     });
     res.json(drivers);
   } catch (error) {
@@ -39,7 +36,7 @@ router.get('/', async (req, res) => {
 // POST /api/drivers - Create a new driver
 router.post('/', async (req, res) => {
   try {
-    const { name, phone, status, email } = req.body; // Added email
+    const { name, phone, status, email } = req.body;
     
     if (!name || !phone || !email) {
         return res.status(400).json({ error: 'Name, phone, and email are required fields' });
@@ -50,21 +47,19 @@ router.post('/', async (req, res) => {
     });
     res.status(201).json(newDriver);
   } catch (error) {
-    // --- THIS IS THE UPDATED PART ---
-    console.error("CREATE DRIVER FAILED:", error); // Log the full error to the terminal
-        
+    console.error("CREATE DRIVER FAILED:", error);
     if (error.code === 'P2002') {
-        // P2002 is the code for a unique constraint violation
-        return res.status(409).json({ error: 'A driver with this phone or email already exists.', details: error.meta?.target });
+        return res.status(409).json({ error: 'A driver with this phone or email already exists.' });
     }
     res.status(500).json({ error: 'Failed to create driver', details: error.message });
   }
 });
 
+// PUT /api/drivers/:id - Update a driver
 router.put('/:id', async (req, res) => {
     try {
         const { id } = req.params;
-        const { name, phone, status, email } = req.body; // Added email
+        const { name, phone, status, email } = req.body;
         
         const updatedDriver = await prisma.driver.update({
             where: { id },
@@ -76,6 +71,7 @@ router.put('/:id', async (req, res) => {
     }
 });
 
+// DELETE /api/drivers/:id - Delete a driver
 router.delete('/:id', async (req, res) => {
     try {
         const { id } = req.params;

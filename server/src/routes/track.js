@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import prisma from '../../src/db.js';
+import prisma from '../db.js'; // <-- This path is now correct
 
 const router = Router();
 
@@ -8,14 +8,11 @@ router.get('/:trackingNumber', async (req, res) => {
   try {
     const { trackingNumber } = req.params;
 
-    // --- THIS IS THE NEW DEBUGGING STEP ---
-    // Log the exact tracking number the server is receiving.
     console.log(`Searching for tracking number: "${trackingNumber}"`);
     
     const shipment = await prisma.shipment.findFirst({
       where: { 
         trackingNumber: {
-          // We will also trim any whitespace from the input as a safety measure
           equals: trackingNumber.trim(), 
           mode: 'insensitive'
         }
@@ -26,7 +23,6 @@ router.get('/:trackingNumber', async (req, res) => {
       return res.status(404).json({ error: 'Shipment with this tracking number not found.' });
     }
 
-    // We only return the data that is safe for the public to see.
     res.json({
       trackingNumber: shipment.trackingNumber,
       status: shipment.status,
@@ -43,4 +39,3 @@ router.get('/:trackingNumber', async (req, res) => {
 });
 
 export default router;
-

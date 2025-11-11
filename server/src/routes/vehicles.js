@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import prisma from '../../src/db.js';
+import prisma from '../db.js'; // <-- This path is now correct
 
 const router = Router();
 
@@ -35,7 +35,6 @@ router.post('/', async (req, res) => {
     });
     res.status(201).json(newVehicle);
   } catch (error) {
-    // Handle specific error for unique license plate
     if (error.code === 'P2002' && error.meta?.target?.includes('licensePlate')) {
         return res.status(409).json({ error: 'A vehicle with this license plate already exists.' });
     }

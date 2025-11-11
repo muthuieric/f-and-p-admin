@@ -10,32 +10,57 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// Models for our application
+// --- THIS IS THE NEW MODEL ---
+model Customer {
+  id        String   @id @default(cuid())
+  clerkId   String   @unique // This links to their Clerk authentication
+  shopName  String
+  phone     String?
+  email     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // A customer can have many shipments
+  shipments Shipment[]
+}
 
 model Shipment {
   id              String   @id @default(cuid())
   trackingNumber  String   @unique
   sender          String
+  senderEmail     String?  // For email notifications
   receiverName    String
   receiverPhone   String?
   destination     String
   status          String   @default("Pending")
-  signatureUrl    String?
+  signatureUrl    String?  // For Proof of Delivery
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
+
+  // --- THIS IS THE NEW RELATIONSHIP ---
+  driverId        String?
+  driver          Driver?  @relation(fields: [driverId], references: [id])
+
+  // --- THIS IS THE NEW RELATIONSHIP ---
+  customerId      String? // Optional: The ID of the customer who created it
+  customer        Customer? @relation(fields: [customerId], references: [id])
+
+  @@index([driverId])
+  @@index([customerId])
 }
 
 model Driver {
   id        String   @id @default(cuid())
   name      String
   phone     String   @unique
-  email     String   @unique // The new field
+  email     String   @unique // Links to their Clerk login
   status    String   @default("Active")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   
   Vehicle   Vehicle?
-  locations Location[]
+  locations Location[] // A driver has many location pings
+  shipments Shipment[] // A driver can be assigned many shipments
 }
 
 model Vehicle {
@@ -63,10 +88,10 @@ model Location {
   longitude Float
   createdAt DateTime @default(now())
 
-  // Relation to the Driver
   driverId String
   driver   Driver   @relation(fields: [driverId], references: [id])
 
-  @@index([driverId, createdAt]) // Add an index for faster lookups
+  @@index([driverId, createdAt])
 }
+
 

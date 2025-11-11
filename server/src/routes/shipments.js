@@ -1,35 +1,65 @@
 import { Router } from 'express';
-import prisma from '../../src/db.js';
-import imagekit from '../../src/imagekit.js'; // Import ImageKit instead of Cloudinary
+import prisma from '../db.js';
+import imagekit from '../imagekit.js';
+import { sendDeliveryConfirmation } from '../email.js';
 
 const router = Router();
 
-// --- Existing GET, POST, PUT, DELETE routes are here ---
-// (No changes to the existing routes)
+// GET /api/shipments - Get all shipments
 router.get('/', async (req, res) => {
   try {
-    const shipments = await prisma.shipment.findMany({ orderBy: { createdAt: 'desc' } });
+    const shipments = await prisma.shipment.findMany({
+      orderBy: { createdAt: 'desc' },
+      // --- THIS IS THE FIX ---
+      // We have removed the 'include' to make this query much faster
+      // and prevent the 20-second timeout.
+    });
     res.json(shipments);
-  } catch (error) { res.status(500).json({ error: 'Failed to fetch shipments' }); }
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch shipments' });
+  }
 });
+
+// GET /api/shipments/:id - Get a single shipment by its ID
 router.get('/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    const shipment = await prisma.shipment.findUnique({ where: { id } });
-    if (!shipment) return res.status(404).json({ error: 'Shipment not found' });
+    const shipment = await prisma.shipment.findUnique({
+      where: { id },
+      include: {
+        driver: {
+          select: { name: true, id: true }
+        }
+      }
+    });
+
+    if (!shipment) {
+      return res.status(404).json({ error: 'Shipment not found' });
+    }
+
     res.json(shipment);
-  } catch (error) { res.status(500).json({ error: 'Failed to fetch shipment' }); }
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch shipment' });
+  }
 });
+
+// POST /api/shipments - Create a new shipment
 router.post('/', async (req, res) => {
   try {
-    const { sender, receiverName, receiverPhone, destination, status } = req.body;
+    const { sender, senderEmail, receiverName, receiverPhone, destination, status, driverId } = req.body;
     if (!sender || !receiverName || !destination) {
       return res.status(400).json({ error: 'Missing required fields' });
     }
     const tempShipment = await prisma.shipment.create({
       data: { 
         trackingNumber: `temp-${Date.now()}`,
-        sender, receiverName, receiverPhone, destination, status 
+        sender, 
+        senderEmail,
+        receiverName, 
+        receiverPhone, 
+        destination, 
+        status,
+        driverId: driverId || null
       },
     });
     const trackingNumber = `FP${tempShipment.id.slice(-6).toUpperCase()}`;
@@ -43,45 +73,67 @@ router.post('/', async (req, res) => {
     res.status(500).json({ error: 'Failed to create shipment', details: error.message });
   }
 });
+
+// PUT /api/shipments/:id - Update a shipment
 router.put('/:id', async (req, res) => {
     try {
         const { id } = req.params;
         const data = req.body;
-        const updatedShipment = await prisma.shipment.update({ where: { id }, data });
+        
+        const originalShipment = await prisma.shipment.findUnique({ where: { id } });
+
+        const updatedShipment = await prisma.shipment.update({
+            where: { id },
+            data: data,
+        });
+
+        if (originalShipment?.status !== 'Delivered' && data.status === 'Delivered' && updatedShipment.senderEmail) {
+          await sendDeliveryConfirmation(
+            updatedShipment.senderEmail,
+            updatedShipment.trackingNumber,
+            updatedShipment.receiverName
+          );
+        }
+
         res.json(updatedShipment);
-    } catch (error) { res.status(500).json({ error: 'Failed to update shipment' }); }
+    } catch (error) {
+        res.status(500).json({ error: 'Failed to update shipment' });
+    }
 });
+
+// DELETE /api/shipments/:id - Delete a shipment
 router.delete('/:id', async (req, res) => {
     try {
         const { id } = req.params;
-        await prisma.shipment.delete({ where: { id } });
+        await prisma.shipment.delete({
+            where: { id },
+        });
         res.status(204).send();
-    } catch (error) { res.status(500).json({ error: 'Failed to delete shipment' }); }
+    } catch (error) {
+        res.status(500).json({ error: 'Failed to delete shipment' });
+    }
 });
 
-// --- THIS IS THE UPDATED ENDPOINT ---
-// POST /api/shipments/:id/signature - Upload a signature using ImageKit
+// POST /api/shipments/:id/signature - Upload a signature
 router.post('/:id/signature', async (req, res) => {
   try {
     const { id } = req.params;
-    const { signature, trackingNumber } = req.body; // The base64 signature string
+    const { signature, trackingNumber } = req.body; 
 
     if (!signature) {
       return res.status(400).json({ error: 'Signature data is required.' });
     }
 
-    // Upload the image to ImageKit
     const uploadResponse = await imagekit.upload({
-      file: signature, // The base64 string
+      file: signature,
       fileName: `${trackingNumber}-signature.png`,
       folder: '/signatures',
     });
     
-    // Save the URL to the database
     const updatedShipment = await prisma.shipment.update({
       where: { id },
       data: {
-        signatureUrl: uploadResponse.url, // ImageKit provides a 'url' property
+        signatureUrl: uploadResponse.url,
       },
     });
 
@@ -94,4 +146,3 @@ router.post('/:id/signature', async (req, res) => {
 });
 
 export default router;
-

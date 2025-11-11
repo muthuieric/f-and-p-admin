@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import prisma from '../../src/db.js';
+import prisma from '../db.js'; // <-- This path is now correct
 
 const router = Router();
 
@@ -40,4 +40,3 @@ router.get('/stats', async (req, res) => {
 });
 
 export default router;
-
