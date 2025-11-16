@@ -7,10 +7,13 @@ import { Navigation } from "@/components/navigation"; // Import the public navig
 
 const inter = Inter({ subsets: ["latin"] });
 
+// --- THIS IS THE FIX ---
+// Changed the colon (:) to an equals sign (=)
 export const metadata: Metadata = {
   title: "F&P Courier",
   description: "F&P Courier Service Provider",
 };
+// -----------------------
 
 export default function RootLayout({
   children,

@@ -1,12 +1,13 @@
 export {};
 
 // Create a type for the roles
-export type Roles = "admin" | "driver" | "customer";
+// A user with no role (null) is a "customer"
+export type Roles = "admin" | "driver";
 
 declare global {
   interface CustomJwtSessionClaims {
     metadata: {
-      role?: Roles;
+      role?: Roles | null;
     };
   }
 }

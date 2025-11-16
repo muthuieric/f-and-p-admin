@@ -15,8 +15,8 @@ export const Navigation = () => {
   const { user } = useUser();
   const pathname = usePathname();
   
-  // Check if the user has the 'admin' role from their public metadata
-  const isAdmin = user?.publicMetadata?.role === 'admin';
+  // Check the user's role from their public metadata
+  const role = user?.publicMetadata?.role as string | null;
 
   // This rule hides the public nav bar when the user is inside the /admin area
   if (pathname.startsWith('/admin')) {
@@ -35,6 +35,8 @@ export const Navigation = () => {
           <div className="flex items-center gap-4">
             <Link href="/" className="text-sm font-medium text-gray-600 hover:text-gray-900">Home</Link>
             <Link href="/track" className="text-sm font-medium text-gray-600 hover:text-gray-900">Track</Link>
+            {/* <Link href="/sign-in" className="text-sm font-medium text-gray-600 hover:text-gray-900">Portal</Link> */}
+
 
             <SignedOut>
               <SignInButton>
@@ -51,13 +53,30 @@ export const Navigation = () => {
             
             <SignedIn>
               <Link href="/user-profile" className="text-sm font-medium text-gray-600 hover:text-gray-900">My Profile</Link>
-              {isAdmin && (
+              
+              {/* --- THIS IS THE FIX --- */}
+              {/* Show the correct portal link based on the user's role */}
+              
+              {/* 1. If they are an ADMIN, show Admin Dashboard button */}
+              {role === 'admin' && (
                 <Link href="/dashboard">
                   <button className="px-3 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700">
                     Admin Dashboard
                   </button>
                 </Link>
               )}
+              
+              {/* 2. If they are a CUSTOMER (no role), show My Portal button */}
+              {!role && (
+                <Link href="/portal">
+                  <button className="px-3 py-2 text-sm font-medium text-white bg-green-600 rounded-md hover:bg-green-700">
+                    My Portal
+                  </button>
+                </Link>
+              )}
+              
+              {/* 3. If they are a DRIVER, show no extra button (they use the mobile app) */}
+              
               <SignOutButton />
             </SignedIn>
           </div>

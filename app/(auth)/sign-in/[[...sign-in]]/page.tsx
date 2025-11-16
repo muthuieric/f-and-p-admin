@@ -3,8 +3,8 @@ import React from 'react';
 
 export default function Page() {
   return (
-    <div className="flex justify-center items-center h-screen ">
-      <SignIn path="/sign-in" routing="path" />
+    <div className="flex justify-center items-center py-8">
+      <SignIn />
     </div>
   );
 }

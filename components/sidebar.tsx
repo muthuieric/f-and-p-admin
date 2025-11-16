@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, Package, Truck, User, Route, Map, ShieldCheck, UserCircle } from "lucide-react";
+import { Home, Package, Truck, User, Route, Map, ShieldCheck, UserCircle, Store } from "lucide-react"; // 1. Imported Store
 
 function NavLink({ href, icon: Icon, children }: { href: string; icon: React.ElementType; children: React.ReactNode }) {
   const pathname = usePathname();
@@ -30,7 +30,7 @@ export function Sidebar() {
         <h1 className="text-2xl font-bold">F&P Admin</h1>
       </div>
       <nav className="flex-1 px-4 py-6 space-y-2">
-        {/* --- THESE ARE THE CORRECTED LINKS --- */}
+        {/* --- THESE ARE YOUR CORRECTED LINKS --- */}
         <NavLink href="/dashboard" icon={Home}>Dashboard</NavLink>
         <NavLink href="/shipments" icon={Package}>Shipments</NavLink>
         <NavLink href="/drivers" icon={User}>Drivers</NavLink>
@@ -38,6 +38,8 @@ export function Sidebar() {
         <NavLink href="/routes" icon={Route}>Routes</NavLink>
         <NavLink href="/live-map" icon={Map}>Live Map</NavLink>
         <NavLink href="/user-management" icon={ShieldCheck}>User Management</NavLink>
+        {/* 2. Changed icon to Store */}
+        <NavLink href="/portal" icon={Store}>Customer Portal</NavLink>
       </nav>
       <div className="p-4 border-t border-gray-700">
         <NavLink href="/user-profile" icon={UserCircle}>My Profile</NavLink>

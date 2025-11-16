@@ -29,7 +29,7 @@ export default async function AdminUserManagement() {
                   }
                 </div>
                 <div className="text-gray-900 font-medium w-32 capitalize">
-                  {user.publicMetadata.role as string || "No Role"}
+                  {user.publicMetadata.role as string || "Customer"}
                 </div>
               </div>
 
@@ -52,20 +52,11 @@ export default async function AdminUserManagement() {
                   </button>
                 </form>
 
-                {/* Make Customer Button */}
-                <form action={setRole} className="inline">
-                  <input type="hidden" value={user.id} name="id" />
-                  <input type="hidden" value="customer" name="role" />
-                  <button type="submit" className="px-3 py-1 text-sm text-white bg-gray-500 rounded hover:bg-gray-600">
-                    Make Customer
-                  </button>
-                </form>
-
-                {/* Remove Role Button */}
+                {/* Remove Role Button (which now makes them a customer) */}
                 <form action={removeRole} className="inline">
                   <input type="hidden" value={user.id} name="id" />
                   <button type="submit" className="px-3 py-1 text-sm text-white bg-red-600 rounded hover:bg-red-700">
-                    Remove Role
+                    Remove Role (Set to Customer)
                   </button>
                 </form>
               </div>

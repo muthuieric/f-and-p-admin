@@ -3,22 +3,30 @@ import { NextResponse } from "next/server";
 
 // Define public routes
 const isPublicRoute = createRouteMatcher([
-  "/", // The new public homepage
+  "/", // The public homepage
   "/sign-in(.*)", 
   "/sign-up(.*)",
   "/track(.*)" // Your public tracking page
 ]);
 
-// Define admin-only routes
+// --- THIS IS THE FIX ---
+// Define the routes that are protected (admin-only)
+// These are the *actual* URLs, not the folder names.
 const isAdminRoute = createRouteMatcher([
-  "/admin(.*)", // Protect everything inside /admin
+  "/admin(.*)", // The user-management page
+  "/dashboard(.*)",
+  "/shipments(.*)",
+  "/drivers(.*)",
+  "/vehicles(.*)",
+  "/routes(.*)",
+  "/live-map(.*)"
 ]);
 
-// Define protected routes (must be logged in, any role)
-const isProtectedRoute = createRouteMatcher([
-    "/user-profile(.*)",
-    "/dashboard(.*)" // Protect the old dashboard route
-]);
+// Define customer-only routes
+const isCustomerRoute = createRouteMatcher(["/portal(.*)"]);
+
+// Define general protected routes (must be logged in, any role)
+const isProtectedRoute = createRouteMatcher(["/user-profile(.*)", "/redirect(.*)"]);
 
 export default clerkMiddleware(async (auth, req) => {
   
@@ -42,20 +50,30 @@ export default clerkMiddleware(async (auth, req) => {
     }
   }
 
-  // 4. Check if the user is trying to access a general protected route
-  if (!userId && isProtectedRoute(req)) {
-    return redirectToSignIn();
+  // 2. Check Customer Portal Routes
+  if (isCustomerRoute(req)) {
+    if (!userId) return redirectToSignIn(); // Not logged in
+    
+    // Check for driver role
+    if (sessionClaims?.metadata?.role === "driver") {
+      return NextResponse.redirect(new URL('/', req.url)); // Drivers can't see customer portal
+    }
+    // Admins and Customers (null role) are allowed
   }
 
-  // 5. If it's a public route, or they are an admin, allow access
+  // 3. Handle General Protected Routes
+  if (isProtectedRoute(req)) {
+    if (!userId) return redirectToSignIn(); // Not logged in
+  }
+  
+  // 4. Handle Public Routes
+  // If it's a public route, or we've passed all checks, allow the request.
   return NextResponse.next();
 });
 
 export const config = {
   matcher: [
-    // Skip Next.js internals and all static files
     "/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)",
-    // Always run for API routes
     "/(api|trpc)(.*)",
   ],
 };
