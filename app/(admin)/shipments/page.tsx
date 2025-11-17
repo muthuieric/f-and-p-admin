@@ -68,9 +68,6 @@ type Shipment = {
   signatureUrl: string | null;
   createdAt: string;
   driverId: string | null;
-  // --- THIS IS THE FIX ---
-  // We no longer expect the 'driver' object in the main list
-  // driver: Driver | null; 
 };
 
 type Driver = {
@@ -114,7 +111,8 @@ export default function ShipmentsPage() {
   const fetchShipments = async () => {
     setShipmentsLoading(true);
     try {
-      const shipmentsRes = await fetch(`${API_URL}/shipments`);
+      // Admin UI uses the new unsecured list-all endpoint
+      const shipmentsRes = await fetch(`${API_URL}/shipments/list-all`);
       if (!shipmentsRes.ok) throw new Error(`Failed to fetch shipments: ${shipmentsRes.statusText}`);
       const shipmentsData = await shipmentsRes.json();
       setShipments(shipmentsData);
@@ -128,7 +126,8 @@ export default function ShipmentsPage() {
   const fetchDrivers = async () => {
     setDriversLoading(true);
     try {
-      const driversRes = await fetch(`${API_URL}/drivers`);
+      // Admin UI uses the new unsecured list-all endpoint
+      const driversRes = await fetch(`${API_URL}/drivers/list-all`);
       if (!driversRes.ok) throw new Error(`Failed to fetch drivers: ${driversRes.statusText}`);
       const driversData = await driversRes.json();
       setDrivers(driversData);
@@ -201,8 +200,22 @@ export default function ShipmentsPage() {
       });
 
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.error || 'Failed to save shipment.');
+        // FIX: Handle non-JSON errors by checking the response status text
+        const errorText = await response.text();
+        let errorMessage = `Failed to save shipment. Status: ${response.status}.`;
+        
+        try {
+            // Attempt to parse JSON error data if available
+            const errorData = JSON.parse(errorText);
+            errorMessage = errorData.error || errorMessage;
+        } catch {
+            // If parsing fails, use the raw text/status (often an HTML error page)
+            errorMessage = errorText.startsWith('<!DOCTYPE') ? 
+                           "Server returned an HTML error page (Check backend logs for crash)." : 
+                           errorText;
+        }
+        
+        throw new Error(errorMessage);
       }
       
       setIsFormDialogOpen(false);
@@ -243,6 +256,11 @@ export default function ShipmentsPage() {
     setEditingShipment(shipment);
     setIsFormDialogOpen(true);
   };
+
+  const getDriverName = (driverId: string | null) => {
+      const driver = drivers.find(d => d.id === driverId);
+      return driver ? driver.name : 'Unassigned';
+  }
 
   return (
     <>
@@ -345,8 +363,7 @@ export default function ShipmentsPage() {
                       <TableHead>Sender</TableHead>
                       <TableHead>Sender Email</TableHead> 
                       <TableHead>Receiver</TableHead>
-                      {/* --- THIS IS THE FIX --- */}
-                      <TableHead>Driver ID</TableHead>
+                      <TableHead>Driver</TableHead>
                       <TableHead>POD</TableHead>
                       <TableHead><span className="sr-only">Actions</span></TableHead>
                     </TableRow>
@@ -359,8 +376,7 @@ export default function ShipmentsPage() {
                         <TableCell>{shipment.sender}</TableCell>
                         <TableCell>{shipment.senderEmail || 'N/A'}</TableCell>
                         <TableCell>{shipment.receiverName}</TableCell>
-                        {/* --- THIS IS THE FIX --- */}
-                        <TableCell>{shipment.driverId ? shipment.driverId.slice(-6).toUpperCase() : 'N/A'}</TableCell>
+                        <TableCell>{getDriverName(shipment.driverId)}</TableCell>
                         <TableCell>
                           {shipment.signatureUrl ? (
                             <a href={shipment.signatureUrl} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline flex items-center">

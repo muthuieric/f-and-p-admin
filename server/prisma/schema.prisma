@@ -10,17 +10,16 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// --- THIS IS THE NEW MODEL ---
+// Model for your shop-owner clients
 model Customer {
   id        String   @id @default(cuid())
-  clerkId   String   @unique // This links to their Clerk authentication
+  clerkId   String   @unique
   shopName  String
   phone     String?
   email     String   @unique
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  // A customer can have many shipments
   shipments Shipment[]
 }
 
@@ -28,21 +27,19 @@ model Shipment {
   id              String   @id @default(cuid())
   trackingNumber  String   @unique
   sender          String
-  senderEmail     String?  // For email notifications
+  senderEmail     String?
   receiverName    String
   receiverPhone   String?
   destination     String
   status          String   @default("Pending")
-  signatureUrl    String?  // For Proof of Delivery
+  signatureUrl    String?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
-  // --- THIS IS THE NEW RELATIONSHIP ---
   driverId        String?
   driver          Driver?  @relation(fields: [driverId], references: [id])
 
-  // --- THIS IS THE NEW RELATIONSHIP ---
-  customerId      String? // Optional: The ID of the customer who created it
+  customerId      String?
   customer        Customer? @relation(fields: [customerId], references: [id])
 
   @@index([driverId])
@@ -51,22 +48,23 @@ model Shipment {
 
 model Driver {
   id        String   @id @default(cuid())
+  clerkId   String   @unique
   name      String
-  phone     String   @unique
-  email     String   @unique // Links to their Clerk login
+  phone     String   // <-- THIS IS THE FIX (Removed @unique)
+  email     String   @unique
   status    String   @default("Active")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   
   Vehicle   Vehicle?
-  locations Location[] // A driver has many location pings
-  shipments Shipment[] // A driver can be assigned many shipments
+  locations Location[]
+  shipments Shipment[]
 }
 
 model Vehicle {
   id           String  @id @default(cuid())
   licensePlate String  @unique
-  type         String // Van, Motorbike, TukTuk
+  type         String
   status       String  @default("Operational")
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
@@ -77,7 +75,7 @@ model Vehicle {
 
 model Route {
   id          String @id @default(cuid())
-  name        String // e.g., "Jogoo Road -> Ruai"
+  name        String
   description String
   createdAt   DateTime @default(now())
 }
@@ -93,5 +91,6 @@ model Location {
 
   @@index([driverId, createdAt])
 }
+
 
 
