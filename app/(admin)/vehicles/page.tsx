@@ -59,6 +59,7 @@ const API_URL = "http://localhost:4000/api";
 type Driver = {
   id: string;
   name: string;
+  // Note: VehiclesPage fetches drivers for the dropdown
 };
 
 type Vehicle = {
@@ -80,10 +81,14 @@ const getStatusVariant = (status: string): "default" | "secondary" | "destructiv
 
 export default function VehiclesPage() {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [drivers, setDrivers] = useState<Driver[]>([]); // New state for driver list
+  
+  const [vehiclesLoading, setVehiclesLoading] = useState(true);
+  const [driversLoading, setDriversLoading] = useState(true); // New state for driver loading
   const [error, setError] = useState<string | null>(null);
 
-  const [formData, setFormData] = useState({ licensePlate: '', type: 'Van', status: 'Operational', driverId: '' });
+  // Updated formData to hold driverId as a string state
+  const [formData, setFormData] = useState({ licensePlate: '', type: 'Van', status: 'Operational', driverId: 'unassigned' }); 
   const [editingVehicle, setEditingVehicle] = useState<Vehicle | null>(null);
   const [isFormDialogOpen, setIsFormDialogOpen] = useState(false);
   
@@ -91,7 +96,7 @@ export default function VehiclesPage() {
   const [vehicleToDelete, setVehicleToDelete] = useState<Vehicle | null>(null);
 
   const fetchVehicles = async () => {
-    setIsLoading(true);
+    setVehiclesLoading(true);
     setError(null);
     try {
       const response = await fetch(`${API_URL}/vehicles`);
@@ -101,12 +106,28 @@ export default function VehiclesPage() {
     } catch (err: any) {
       setError(err.message);
     } finally {
-      setIsLoading(false);
+      setVehiclesLoading(false);
+    }
+  };
+
+  const fetchDrivers = async () => {
+    setDriversLoading(true);
+    try {
+      // Fetch all drivers using the dedicated admin list route
+      const driversRes = await fetch(`${API_URL}/drivers/list-all`);
+      if (!driversRes.ok) throw new Error(`Failed to fetch drivers: ${driversRes.statusText}`);
+      const driversData = await driversRes.json();
+      setDrivers(driversData);
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setDriversLoading(false);
     }
   };
 
   useEffect(() => {
     fetchVehicles();
+    fetchDrivers(); // Fetch drivers when the component mounts
   }, []);
 
   useEffect(() => {
@@ -115,10 +136,11 @@ export default function VehiclesPage() {
         licensePlate: editingVehicle.licensePlate,
         type: editingVehicle.type,
         status: editingVehicle.status,
-        driverId: editingVehicle.driver?.id || '',
+        // Set driverId based on existing assignment, defaulting to 'unassigned'
+        driverId: editingVehicle.driver?.id || 'unassigned', 
       });
     } else {
-      setFormData({ licensePlate: '', type: 'Van', status: 'Operational', driverId: '' });
+      setFormData({ licensePlate: '', type: 'Van', status: 'Operational', driverId: 'unassigned' });
     }
   }, [editingVehicle, isFormDialogOpen]);
 
@@ -127,9 +149,17 @@ export default function VehiclesPage() {
     setFormData(prev => ({ ...prev, [id]: value }));
   };
 
+  // Handler for Type and Status dropdowns
   const handleSelectChange = (id: 'type' | 'status', value: string) => {
     setFormData(prev => ({ ...prev, [id]: value }));
   };
+
+  // New handler for Driver dropdown
+  const handleDriverSelectChange = (value: string) => {
+    // Value will be the full ID or 'unassigned'
+    setFormData(prev => ({ ...prev, driverId: value }));
+  };
+
 
   const handleSubmit = async () => {
     if (!formData.licensePlate || !formData.type) {
@@ -142,7 +172,8 @@ export default function VehiclesPage() {
     
     const body = {
       ...formData,
-      driverId: formData.driverId || null, // Ensure driverId is null if empty
+      // CRITICAL: Ensure we send null if the selection is 'unassigned'
+      driverId: formData.driverId === 'unassigned' ? null : formData.driverId, 
     };
 
     try {
@@ -229,10 +260,29 @@ export default function VehiclesPage() {
                     </SelectContent>
                   </Select>
                 </div>
+                
+                {/* --- FIX: Replaced Input with Select Dropdown for Driver Assignment --- */}
                  <div className="grid grid-cols-4 items-center gap-4">
-                  <Label htmlFor="driverId" className="text-right">Driver ID</Label>
-                  <Input id="driverId" value={formData.driverId} onChange={handleInputChange} placeholder="e.g., clx..." className="col-span-3" />
+                  <Label htmlFor="driverId" className="text-right">Assigned Driver</Label>
+                  <Select value={formData.driverId} onValueChange={handleDriverSelectChange}>
+                    <SelectTrigger className="col-span-3">
+                      <SelectValue placeholder="Select a driver" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="unassigned">Unassigned</SelectItem>
+                      {driversLoading ? (
+                        <SelectItem value="loading" disabled>Loading drivers...</SelectItem>
+                      ) : (
+                        drivers.map(driver => (
+                          // CRITICAL: Value is the full driver ID
+                          <SelectItem key={driver.id} value={driver.id}>{driver.name}</SelectItem>
+                        ))
+                      )}
+                    </SelectContent>
+                  </Select>
                 </div>
+                {/* --- END FIX --- */}
+                
                 <div className="grid grid-cols-4 items-center gap-4">
                   <Label htmlFor="status" className="text-right">Status</Label>
                    <Select value={formData.status} onValueChange={(value) => handleSelectChange('status', value)}>
@@ -257,7 +307,7 @@ export default function VehiclesPage() {
             <CardDescription>A list of all vehicles in your system.</CardDescription>
           </CardHeader>
           <CardContent>
-            {isLoading ? (
+            {vehiclesLoading || driversLoading ? (
                 <div className="flex justify-center items-center py-8"><Loader2 className="h-8 w-8 animate-spin" /></div>
             ) : error ? (
                 <div className="text-red-600 text-center py-8">{error}</div>
@@ -276,7 +326,7 @@ export default function VehiclesPage() {
                   <TableBody>
                     {vehicles.map((vehicle) => (
                       <TableRow key={vehicle.id}>
-                        <TableCell className="font-medium">{vehicle.id}</TableCell>
+                        <TableCell className="font-medium">{vehicle.id.slice(-6).toUpperCase()}</TableCell>
                         <TableCell>{vehicle.licensePlate}</TableCell>
                         <TableCell>{vehicle.type}</TableCell>
                         <TableCell>{vehicle.driver?.name || 'Unassigned'}</TableCell>
@@ -298,7 +348,7 @@ export default function VehiclesPage() {
                   </TableBody>
                 </Table>
             )}
-            {vehicles.length === 0 && !isLoading && !error && (
+            {vehicles.length === 0 && !vehiclesLoading && !error && (
                 <div className="text-center py-8 text-gray-500">No vehicles found.</div>
             )}
           </CardContent>
@@ -320,4 +370,3 @@ export default function VehiclesPage() {
     </>
   );
 }
-
