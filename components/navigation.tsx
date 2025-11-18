@@ -10,33 +10,38 @@ import {
 } from "@clerk/nextjs";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useState } from "react";
+import { Menu, X } from "lucide-react";
 
 export const Navigation = () => {
   const { user } = useUser();
   const pathname = usePathname();
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
   
-  // Check the user's role from their public metadata
   const role = user?.publicMetadata?.role as string | null;
 
-  // This rule hides the public nav bar when the user is inside the /admin area
   if (pathname.startsWith('/admin')) {
     return null;
   }
 
+  const toggleMenu = () => setIsMenuOpen(!isMenuOpen);
+  const closeMenu = () => setIsMenuOpen(false);
+
   return (
-    <nav className="bg-white border-b border-gray-200 fixed top-0 left-0 right-0 z-10">
+    <nav className="bg-white border-b border-gray-200 fixed top-0 left-0 right-0 z-50">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between h-16 items-center">
+          {/* Logo */}
           <div className="flex-shrink-0">
             <h1 className="text-xl font-bold text-gray-800">
-              <Link href="/">F&P Courier</Link>
+              <Link href="/" onClick={closeMenu}>F&P Courier</Link>
             </h1>
           </div>
-          <div className="flex items-center gap-4">
+
+          {/* Desktop Navigation */}
+          <div className="hidden md:flex items-center gap-4">
             <Link href="/" className="text-sm font-medium text-gray-600 hover:text-gray-900">Home</Link>
             <Link href="/track" className="text-sm font-medium text-gray-600 hover:text-gray-900">Track</Link>
-            {/* <Link href="/sign-in" className="text-sm font-medium text-gray-600 hover:text-gray-900">Portal</Link> */}
-
 
             <SignedOut>
               <SignInButton>
@@ -54,10 +59,6 @@ export const Navigation = () => {
             <SignedIn>
               <Link href="/user-profile" className="text-sm font-medium text-gray-600 hover:text-gray-900">My Profile</Link>
               
-              {/* --- THIS IS THE FIX --- */}
-              {/* Show the correct portal link based on the user's role */}
-              
-              {/* 1. If they are an ADMIN, show Admin Dashboard button */}
               {role === 'admin' && (
                 <Link href="/dashboard">
                   <button className="px-3 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700">
@@ -66,7 +67,6 @@ export const Navigation = () => {
                 </Link>
               )}
               
-              {/* 2. If they are a CUSTOMER (no role), show My Portal button */}
               {!role && (
                 <Link href="/portal">
                   <button className="px-3 py-2 text-sm font-medium text-white bg-green-600 rounded-md hover:bg-green-700">
@@ -75,12 +75,96 @@ export const Navigation = () => {
                 </Link>
               )}
               
-              {/* 3. If they are a DRIVER, show no extra button (they use the mobile app) */}
-              
               <SignOutButton />
             </SignedIn>
           </div>
+
+          {/* Mobile Menu Button */}
+          <div className="md:hidden">
+            <button
+              onClick={toggleMenu}
+              className="p-2 rounded-md text-gray-600 hover:text-gray-900 hover:bg-gray-100"
+              aria-label="Toggle menu"
+            >
+              {isMenuOpen ? <X size={24} /> : <Menu size={24} />}
+            </button>
+          </div>
         </div>
+
+        {/* Mobile Navigation Menu */}
+        {isMenuOpen && (
+          <div className="md:hidden border-t border-gray-200 py-4">
+            <div className="flex flex-col space-y-3">
+              <Link 
+                href="/" 
+                className="px-3 py-2 text-sm font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-50 rounded-md"
+                onClick={closeMenu}
+              >
+                Home
+              </Link>
+              <Link 
+                href="/track" 
+                className="px-3 py-2 text-sm font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-50 rounded-md"
+                onClick={closeMenu}
+              >
+                Track
+              </Link>
+
+              <SignedOut>
+                <SignInButton>
+                  <button 
+                    className="px-3 py-2 text-sm font-medium text-gray-700 hover:text-blue-600 text-left"
+                    onClick={closeMenu}
+                  >
+                    Sign In
+                  </button>
+                </SignInButton>
+                <SignUpButton>
+                  <button 
+                    className="px-3 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700"
+                    onClick={closeMenu}
+                  >
+                    Sign Up
+                  </button>
+                </SignUpButton>
+              </SignedOut>
+              
+              <SignedIn>
+                <Link 
+                  href="/user-profile" 
+                  className="px-3 py-2 text-sm font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-50 rounded-md"
+                  onClick={closeMenu}
+                >
+                  My Profile
+                </Link>
+                
+                {role === 'admin' && (
+                  <Link href="/dashboard" onClick={closeMenu}>
+                    <button className="w-full px-3 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 text-left">
+                      Admin Dashboard
+                    </button>
+                  </Link>
+                )}
+                
+                {!role && (
+                  <Link href="/portal" onClick={closeMenu}>
+                    <button className="w-full px-3 py-2 text-sm font-medium text-white bg-green-600 rounded-md hover:bg-green-700 text-left">
+                      My Portal
+                    </button>
+                  </Link>
+                )}
+                
+                <div onClick={closeMenu}>
+                  <SignOutButton>
+                    <button className="w-full px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50 rounded-md text-left">
+                      Sign Out
+                    </button>
+                  </SignOutButton>
+                </div>
+              </SignedIn>
+            </div>
+          </div>
+        )}
       </div>
     </nav>
   );
