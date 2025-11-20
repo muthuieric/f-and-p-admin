@@ -1,6 +1,5 @@
-import React from 'react';
 import Link from 'next/link';
-import { ShieldCheck, Truck, Smartphone, Package, ArrowRight, Search, MapPin, CheckCircle2 } from 'lucide-react';
+import { ShieldCheck, Truck, Smartphone, Package, ArrowRight, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 

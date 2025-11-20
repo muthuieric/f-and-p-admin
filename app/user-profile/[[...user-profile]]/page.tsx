@@ -1,9 +1,8 @@
 import { UserProfile } from "@clerk/nextjs";
-import React from 'react';
 
 export default function UserProfilePage() {
   return (
-    <div className="flex justify-center items-center py-8">
+    <div className="flex justify-center items-center py-12 min-h-screen bg-slate-50">
       <UserProfile path="/user-profile" />
     </div>
   );

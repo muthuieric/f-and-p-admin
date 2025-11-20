@@ -10,27 +10,18 @@ export default function RedirectPage() {
   const router = useRouter();
 
   useEffect(() => {
-    // We wait for the claims to be loaded
     if (sessionClaims) {
       const role = sessionClaims.metadata.role;
-
-      if (role === "admin") {
-        // --- THIS IS THE FIX ---
-        // The admin dashboard is at /dashboard
-        router.replace("/dashboard"); 
-      } else if (role === "driver") {
-        router.replace("/"); // Go to public homepage (Drivers use the mobile app)
-      } else {
-        // This is a "customer" (role is null)
-        router.replace("/portal"); // Go to Customer Portal
-      }
+      if (role === "admin") router.replace("/dashboard");
+      else if (role === "driver") router.replace("/"); 
+      else router.replace("/portal");
     }
   }, [sessionClaims, router]);
 
   return (
-    <div className="flex flex-col items-center justify-center min-h-screen -mt-16">
-      <Loader2 className="h-12 w-12 animate-spin" />
-      <p className="mt-4 text-lg text-gray-700">Redirecting you...</p>
+    <div className="flex flex-col items-center justify-center min-h-screen">
+      <Loader2 className="h-12 w-12 animate-spin text-blue-600" />
+      <p className="mt-4 text-lg text-slate-600">Redirecting you...</p>
     </div>
   );
 }
