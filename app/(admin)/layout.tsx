@@ -1,24 +1,14 @@
-import { Sidebar } from "@/components/sidebar";
-import { UserButton } from '@clerk/nextjs';
-import React from 'react';
+import { Sidebar } from "@/components/layouts/Sidebar";
 
-export default function AdminLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex h-screen bg-gray-100">
+    <div className="flex h-screen bg-slate-50">
       <Sidebar />
-      <div className="flex-1 flex flex-col">
-        <header className="bg-white shadow-md h-20 flex items-center justify-between px-8">
-          <h2 className="text-xl font-semibold text-gray-700">Admin Dashboard</h2>
-          <UserButton afterSignOutUrl="/" />
-        </header>
-        <main className="flex-1 p-8 overflow-y-auto">
+      <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 mt-16 lg:mt-0">
           {children}
-        </main>
-      </div>
+        </div>
+      </main>
     </div>
   );
 }

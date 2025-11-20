@@ -1,26 +1,22 @@
 "use client";
 
 import dynamic from 'next/dynamic';
-import React from 'react';
+import { Loader2 } from 'lucide-react';
 
-// This is a common pattern for libraries that don't support SSR.
-// We are dynamically importing our LiveMap component and disabling server-side rendering for it.
-// --- THIS IS THE FIX ---
-const LiveMapClient = dynamic(() => import('@/components/live-map'), {
+const LiveMapClient = dynamic(() => import('@/components/features/LiveMap'), {
   ssr: false,
+  loading: () => (
+    <div className="h-full w-full flex items-center justify-center bg-slate-100 rounded-xl">
+      <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
+    </div>
+  ),
 });
 
 export default function LiveMapPage() {
   return (
-    <div className="space-y-8">
-      <div>
-        <h2 className="text-3xl font-bold tracking-tight">Driver Live Map</h2>
-        <p className="text-gray-500">
-          Real-time location of all active drivers.
-        </p>
-      </div>
-      <div className="h-[70vh] w-full">
-        {/* This component will now render on the client-side */}
+    <div className="h-[calc(100vh-8rem)] flex flex-col">
+      <h1 className="text-2xl font-bold text-slate-900 mb-4">Live Fleet Tracking</h1>
+      <div className="flex-1 bg-white rounded-xl shadow-sm border border-slate-200 p-1">
         <LiveMapClient />
       </div>
     </div>

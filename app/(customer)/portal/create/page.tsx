@@ -1,133 +1,77 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { useAuth, useUser } from "@clerk/nextjs";
+import { useState } from "react";
+import { useApiClient } from "@/lib/api";
+import { useUser } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
-import { Loader2, Send } from "lucide-react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ArrowLeft, Send } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Button } from "@/components/ui/button";
-
-const API_URL = "http://localhost:4000/api";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import Link from "next/link";
 
 export default function CreateShipmentPage() {
-  const { getToken } = useAuth();
+  const api = useApiClient();
   const { user } = useUser();
   const router = useRouter();
-  
+  const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState({
-    sender: '', // Sender name will be pre-filled
-    senderEmail: '', // Sender email will be pre-filled
     receiverName: '',
     receiverPhone: '',
     destination: '',
+    sender: user?.fullName || '',
+    senderEmail: user?.primaryEmailAddress?.emailAddress || ''
   });
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
-  // Pre-fill the form with the customer's known data
-  useEffect(() => {
-    if (user) {
-      setFormData(prev => ({
-        ...prev,
-        sender: user.firstName || 'New Customer',
-        senderEmail: user.primaryEmailAddress?.emailAddress || ''
-      }));
-    }
-  }, [user]);
-
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const { id, value } = e.target;
-    setFormData(prev => ({ ...prev, [id]: value }));
-  };
-
-  const handleSubmit = async () => {
-    setIsLoading(true);
-    setError(null);
-
-    // Basic validation
-    if (!formData.sender || !formData.receiverName || !formData.destination) {
-      setError("Please fill out Sender, Receiver Name, and Destination.");
-      setIsLoading(false);
-      return;
-    }
-
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
     try {
-      const token = await getToken();
-      const response = await fetch(`${API_URL}/portal/my-shipments`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify(formData),
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.error || "Failed to create shipment.");
-      }
-
-      // Success! Redirect to the main portal page.
-      router.push('/portal');
-
+      await api.post("/portal/my-shipments", formData);
+      router.push("/portal");
     } catch (err: any) {
-      setError(err.message);
+      alert(err.message);
     } finally {
-      setIsLoading(false);
+      setLoading(false);
     }
   };
 
   return (
-    <Card className="w-full max-w-2xl mx-auto">
-      <CardHeader>
-        <CardTitle>Create a New Shipment</CardTitle>
-        <CardDescription>Fill out the details below to create a new shipment order. An admin will approve it and assign a driver.</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <div className="grid gap-6">
-          <div className="grid md:grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="sender">Sender Name (Your Shop)</Label>
-              <Input id="sender" value={formData.sender} onChange={handleInputChange} placeholder="e.g., My Boutique" />
+    <div className="min-h-screen bg-slate-50 p-4 sm:p-8 flex justify-center">
+      <Card className="w-full max-w-2xl h-fit">
+        <CardHeader>
+          <Link href="/portal" className="flex items-center text-sm text-slate-500 mb-4 hover:text-blue-600">
+            <ArrowLeft className="h-4 w-4 mr-1" /> Back to Portal
+          </Link>
+          <CardTitle className="text-2xl">Create New Request</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleSubmit} className="space-y-6">
+            <div className="space-y-4">
+              <h3 className="font-medium text-slate-900 border-b pb-2">Receiver Details</h3>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>Name</Label>
+                  <Input required onChange={e => setFormData({...formData, receiverName: e.target.value})} />
+                </div>
+                <div className="space-y-2">
+                  <Label>Phone</Label>
+                  <Input required onChange={e => setFormData({...formData, receiverPhone: e.target.value})} />
+                </div>
+              </div>
+              <div className="space-y-2">
+                <Label>Destination Address</Label>
+                <Input required placeholder="Building, Street, Area" onChange={e => setFormData({...formData, destination: e.target.value})} />
+              </div>
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="senderEmail">Sender Email (For Alerts)</Label>
-              <Input id="senderEmail" value={formData.senderEmail} onChange={handleInputChange} placeholder="For delivery alerts" />
-            </div>
-          </div>
-          
-          <div className="border-t border-gray-200 pt-6 grid md:grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="receiverName">Receiver's Name</Label>
-              <Input id="receiverName" value={formData.receiverName} onChange={handleInputChange} placeholder="e.g., Jane Doe" />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="receiverPhone">Receiver's Phone (Optional)</Label>
-              <Input id="receiverPhone" value={formData.receiverPhone} onChange={handleInputChange} placeholder="e.g., 0712345678" />
-            </div>
-          </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="destination">Full Delivery Address</Label>
-            <Input id="destination" value={formData.destination} onChange={handleInputChange} placeholder="e.g., 123 Main St, Westlands, Nairobi" />
-          </div>
-
-          {error && (
-            <p className="text-red-500 text-sm">{error}</p>
-          )}
-
-          <Button onClick={handleSubmit} disabled={isLoading} className="w-full">
-            {isLoading ? (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            ) : (
-              <Send className="mr-2 h-4 w-4" />
-            )}
-            Submit Shipment Request
-          </Button>
-        </div>
-      </CardContent>
-    </Card>
+            <Button type="submit" className="w-full bg-blue-600" disabled={loading}>
+              {loading ? "Submitting..." : <><Send className="mr-2 h-4 w-4" /> Submit Request</>}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+    </div>
   );
 }

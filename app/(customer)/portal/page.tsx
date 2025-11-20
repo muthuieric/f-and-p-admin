@@ -1,159 +1,89 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useUser, useAuth } from "@clerk/nextjs";
-import { Loader2, ExternalLink } from "lucide-react";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
-  Table,
-  TableHeader,
-  TableRow,
-  TableHead,
-  TableBody,
-  TableCell,
-} from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
+import { useUser } from "@clerk/nextjs";
+import { useApiClient } from "@/lib/api";
+import { Shipment } from "@/types";
+import { Package, Plus, Search, MapPin, Clock } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Card, CardContent } from "@/components/ui/card";
+import Link from "next/link";
 
-// This should point to your backend server
-const API_URL = "http://localhost:4000/api";
-
-// Define the type for a shipment (matching our API response)
-type Shipment = {
-  id: string;
-  trackingNumber: string;
-  status: string;
-  sender: string;
-  receiverName: string;
-  destination: string;
-  signatureUrl: string | null;
-};
-
-// Helper to get badge color based on status
-const getStatusVariant = (status: string): "default" | "secondary" | "destructive" | "outline" => {
-    switch (status) {
-        case "Delivered": return "default";
-        case "In Transit": return "secondary";
-        case "Pending": return "outline";
-        case "Delayed": return "destructive";
-        default: return "outline";
-    }
-}
-
-export default function CustomerDashboard() {
+export default function CustomerPortal() {
   const { user } = useUser();
-  const { getToken } = useAuth(); // Get the function to retrieve the token
-
+  const api = useApiClient();
   const [shipments, setShipments] = useState<Shipment[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
 
   useEffect(() => {
-    const fetchCustomerShipments = async () => {
-      setIsLoading(true);
-      setError(null);
-      
-      // We need to wait for the token to be available
-      const token = await getToken();
-      if (!token) {
-        setIsLoading(false);
-        setError("Authentication token not found.");
-        return;
-      }
-      
+    const load = async () => {
       try {
-        const response = await fetch(`${API_URL}/portal/my-shipments`, {
-          headers: {
-            // Send the token to the backend for authorization
-            'Authorization': `Bearer ${token}`
-          }
-        });
-
-        if (!response.ok) {
-          const errorData = await response.json();
-          throw new Error(errorData.error || "Failed to fetch your shipments.");
-        }
-        
-        const data = await response.json();
+        const data = await api.get<Shipment[]>("/portal/my-shipments");
         setShipments(data);
-
-      } catch (err: any) {
-        setError(err.message);
+      } catch (e) {
+        console.error(e);
       } finally {
         setIsLoading(false);
       }
     };
+    load();
+  }, []);
 
-    // getToken is now a dependency
-    if (getToken) {
-      fetchCustomerShipments();
-    }
-  }, [getToken]);
+  const filtered = shipments.filter(s => s.trackingNumber.toLowerCase().includes(search.toLowerCase()));
 
   return (
-    <div>
-      <h2 className="text-3xl font-bold tracking-tight">
-        Welcome, {user?.firstName || "Customer"}!
-      </h2>
-      {/* --- THIS IS THE FIX --- */}
-      <p className="text-gray-600 mt-2 mb-6">
-        Here is a list of all your current and past shipments.
-      </p>
+    <div className="min-h-screen bg-slate-50 p-4 sm:p-6 max-w-5xl mx-auto">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Welcome, {user?.firstName}</h1>
+          <p className="text-slate-500">Track and manage your deliveries</p>
+        </div>
+        <Link href="/portal/create">
+          <Button className="bg-blue-600"><Plus className="mr-2 h-4 w-4"/> New Shipment</Button>
+        </Link>
+      </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>My Shipments</CardTitle>
-          <CardDescription>A history of all your created shipments.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {isLoading ? (
-              <div className="flex justify-center items-center py-8"><Loader2 className="h-8 w-8 animate-spin" /></div>
-          ) : error ? (
-              <div className="text-red-600 text-center py-8">{error}</div>
-          ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Tracking #</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Sender</TableHead>
-                    <TableHead>Receiver</TableHead>
-                    <TableHead>Destination</TableHead>
-                    <TableHead>POD</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {shipments.map((shipment) => (
-                    <TableRow key={shipment.id}>
-                      <TableCell className="font-medium">{shipment.trackingNumber}</TableCell>
-                      <TableCell><Badge variant={getStatusVariant(shipment.status)}>{shipment.status}</Badge></TableCell>
-                      <TableCell>{shipment.sender}</TableCell>
-                      <TableCell>{shipment.receiverName}</TableCell>
-                      <TableCell>{shipment.destination}</TableCell>
-                      <TableCell>
-                        {shipment.signatureUrl ? (
-                          <a href={shipment.signatureUrl} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline flex items-center">
-                            View <ExternalLink className="h-4 w-4 ml-1" />
-                          </a>
-                        ) : (
-                          <span className="text-gray-400">N/A</span>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-          )}
-          {shipments.length === 0 && !isLoading && !error && (
-              <div className="text-center py-8 text-gray-500">You have not created any shipments yet.</div>
-          )}
-        </CardContent>
-      </Card>
+      <div className="relative mb-6">
+        <Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
+        <Input 
+          placeholder="Search by tracking number..." 
+          className="pl-9 bg-white h-12" 
+          value={search}
+          onChange={e => setSearch(e.target.value)}
+        />
+      </div>
+
+      {isLoading ? (
+        <p className="text-center py-10 text-slate-500">Loading your shipments...</p>
+      ) : (
+        <div className="space-y-4">
+          {filtered.map(shipment => (
+            <Card key={shipment.id} className="border-0 shadow-sm hover:shadow-md transition-shadow">
+              <CardContent className="p-5 flex flex-col sm:flex-row gap-4 justify-between items-start sm:items-center">
+                <div className="flex items-start gap-4">
+                  <div className="h-12 w-12 bg-blue-50 rounded-full flex items-center justify-center text-blue-600 shrink-0">
+                    <Package className="h-6 w-6" />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-lg text-slate-900">{shipment.trackingNumber}</h3>
+                    <div className="flex items-center gap-4 text-sm text-slate-500 mt-1">
+                      <span className="flex items-center"><MapPin className="h-3 w-3 mr-1"/> {shipment.destination}</span>
+                      <span className="flex items-center"><Clock className="h-3 w-3 mr-1"/> {new Date(shipment.createdAt).toLocaleDateString()}</span>
+                    </div>
+                  </div>
+                </div>
+                <span className={`px-3 py-1 rounded-full text-sm font-medium ${
+                  shipment.status === 'Delivered' ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700'
+                }`}>
+                  {shipment.status}
+                </span>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

@@ -1,62 +1,24 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useApiClient } from "@/lib/api";
+import { DashboardStats } from "@/types";
+import { 
+  Package, Truck, UserCheck, AlertTriangle, CheckCircle2, Hourglass, MapPin 
+} from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Package, Truck, UserCheck, AlertTriangle, Loader2, CheckCircle2, Clock, Hourglass } from "lucide-react";
-
-// This should point to your backend server
-const API_URL = "http://localhost:4000/api";
-
-type DashboardStats = {
-  totalShipments: number;
-  inTransitCount: number;
-  activeDrivers: number;
-  operationalVehicles: number;
-  deliveredCount: number;
-  delayedCount: number;
-  pendingCount: number;
-};
-
-// Component for individual stat cards
-function StatCard({ title, value, icon: Icon, description, isLoading }: { title: string, value: number, icon: React.ElementType, description: string, isLoading: boolean }) {
-  return (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-        <CardTitle className="text-sm font-medium">{title}</CardTitle>
-        <Icon className="h-4 w-4 text-muted-foreground" />
-      </CardHeader>
-      <CardContent>
-        {isLoading ? (
-          <div className="flex justify-center items-center py-4">
-            <Loader2 className="h-6 w-6 animate-spin" />
-          </div>
-        ) : (
-          <>
-            <div className="text-2xl font-bold">{value}</div>
-            <p className="text-xs text-muted-foreground">{description}</p>
-          </>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-
+import { Alert, AlertDescription } from "@/components/ui/alert";
 
 export default function DashboardPage() {
+  const api = useApiClient();
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const fetchStats = async () => {
-      setIsLoading(true);
-      setError(null);
       try {
-        const response = await fetch(`${API_URL}/dashboard/stats`);
-        if (!response.ok) {
-          throw new Error("Failed to fetch dashboard stats.");
-        }
-        const data = await response.json();
+        const data = await api.get<DashboardStats>("/dashboard/stats");
         setStats(data);
       } catch (err: any) {
         setError(err.message);
@@ -66,78 +28,74 @@ export default function DashboardPage() {
     };
 
     fetchStats();
+    const interval = setInterval(fetchStats, 30000);
+    return () => clearInterval(interval);
   }, []);
 
+  const StatCard = ({ title, value, icon: Icon, color }: any) => (
+    <Card className="border-l-4" style={{ borderLeftColor: color }}>
+      <CardHeader className="flex flex-row items-center justify-between pb-2">
+        <CardTitle className="text-sm font-medium text-slate-600">{title}</CardTitle>
+        <Icon className="h-4 w-4 text-slate-400" />
+      </CardHeader>
+      <CardContent>
+        <div className="text-2xl font-bold">{isLoading ? "-" : value}</div>
+      </CardContent>
+    </Card>
+  );
+
+  if (error) return <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>;
 
   return (
-    <div className="space-y-8">
-      <div>
-        <h2 className="text-3xl font-bold tracking-tight">Dashboard</h2>
-        <p className="text-gray-500">
-          An overview of your courier operations.
-        </p>
-      </div>
-
-       {error && <div className="text-red-600 text-center py-8">{error}</div>}
-
+    <div className="space-y-8 max-w-7xl mx-auto">
+      <h2 className="text-3xl font-bold tracking-tight text-slate-900">Overview</h2>
+      
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          title="Total Shipments"
-          value={stats?.totalShipments ?? 0}
-          icon={Package}
-          description="All packages in the system."
-          isLoading={isLoading}
-        />
-        <StatCard
-          title="Delivered"
-          value={stats?.deliveredCount ?? 0}
-          icon={CheckCircle2}
-          description="Successfully completed deliveries."
-          isLoading={isLoading}
-        />
-        <StatCard
-          title="In Transit"
-          value={stats?.inTransitCount ?? 0}
-          icon={Truck}
-          description="Shipments currently on the road."
-          isLoading={isLoading}
-        />
-        <StatCard
-          title="Pending"
-          value={stats?.pendingCount ?? 0}
-          icon={Hourglass}
-          description="Shipments awaiting pickup."
-          isLoading={isLoading}
-        />
-         <StatCard
-          title="Delayed"
-          value={stats?.delayedCount ?? 0}
-          icon={Clock}
-          description="Shipments marked as delayed."
-          isLoading={isLoading}
-        />
-        <StatCard
-          title="Active Drivers"
-          value={stats?.activeDrivers ?? 0}
-          icon={UserCheck}
-          description="Drivers currently available for tasks."
-          isLoading={isLoading}
-        />
-        <StatCard
-          title="Operational Vehicles"
-          value={stats?.operationalVehicles ?? 0}
-          icon={AlertTriangle}
-          description="Vehicles ready for deployment."
-          isLoading={isLoading}
-        />
+        <StatCard title="Total Shipments" value={stats?.totalShipments} icon={Package} color="#3b82f6" />
+        <StatCard title="Delivered" value={stats?.deliveredCount} icon={CheckCircle2} color="#22c55e" />
+        <StatCard title="In Transit" value={stats?.inTransitCount} icon={Truck} color="#f59e0b" />
+        <StatCard title="Delayed" value={stats?.delayedCount} icon={AlertTriangle} color="#ef4444" />
       </div>
 
-       <div className="pt-8">
-         <h3 className="text-2xl font-bold tracking-tight">Recent Activity</h3>
-         <p className="text-gray-500">
-            This section will show recent shipment updates. (Coming soon)
-         </p>
-       </div>
+      <div className="grid gap-6 md:grid-cols-2">
+        <Card>
+          <CardHeader><CardTitle>Recent Activity</CardTitle></CardHeader>
+          <CardContent>
+            <div className="space-y-4">
+              {stats?.recentShipments.map((shipment) => (
+                <div key={shipment.id} className="flex justify-between items-center border-b pb-2 last:border-0">
+                  <div>
+                    <p className="font-medium text-sm">{shipment.trackingNumber}</p>
+                    <div className="flex items-center text-xs text-slate-500">
+                      <MapPin className="w-3 h-3 mr-1" /> {shipment.destination}
+                    </div>
+                  </div>
+                  <span className="text-xs font-bold px-2 py-1 rounded bg-slate-100">{shipment.status}</span>
+                </div>
+              ))}
+              {(!stats?.recentShipments?.length && !isLoading) && <p className="text-sm text-slate-500">No recent activity.</p>}
+            </div>
+          </CardContent>
+        </Card>
+        
+        <Card>
+          <CardHeader><CardTitle>Operational Status</CardTitle></CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex justify-between items-center">
+              <div className="flex items-center gap-2"><UserCheck className="w-4 h-4 text-slate-500"/> Active Drivers</div>
+              <span className="font-bold">{stats?.activeDrivers}</span>
+            </div>
+            <div className="flex justify-between items-center">
+              <div className="flex items-center gap-2"><Truck className="w-4 h-4 text-slate-500"/> Ready Vehicles</div>
+              <span className="font-bold">{stats?.operationalVehicles}</span>
+            </div>
+            <div className="flex justify-between items-center">
+              <div className="flex items-center gap-2"><Hourglass className="w-4 h-4 text-slate-500"/> Pending Pickups</div>
+              <span className="font-bold text-amber-600">{stats?.pendingCount}</span>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }
