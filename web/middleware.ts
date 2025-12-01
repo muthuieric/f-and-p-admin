@@ -5,7 +5,10 @@ const isPublicRoute = createRouteMatcher([
   "/",
   "/sign-in(.*)",
   "/sign-up(.*)",
-  "/track(.*)"
+  "/track(.*)",
+  "/privacy-policy",
+  "/terms-of-service",
+  "/cookie-policy"
 ]);
 
 const isAdminRoute = createRouteMatcher([

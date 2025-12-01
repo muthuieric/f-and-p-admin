@@ -4,6 +4,7 @@ const require = createRequire(import.meta.url);
 // We need clerkClient to get the user's details
 const { requireAuth, clerkClient } = require('@clerk/express');
 import prisma from '../db.js';
+import { triggerMpesaStkPush } from '../lib/mpesa.js'; // Import the M-Pesa utility
 
 const router = Router();
 
@@ -33,7 +34,6 @@ router.get('/my-shipments', requireAuth(), async (req, res) => {
         shopName: user.firstName || "New Customer", // Use their first name as a default
       },
     });
-    // --- END OF FIX ---
 
     // 3. Fetch all shipments that belong to this customer
     const shipments = await prisma.shipment.findMany({
@@ -53,40 +53,63 @@ router.get('/my-shipments', requireAuth(), async (req, res) => {
   }
 });
 
-// --- THIS IS THE NEW ENDPOINT ---
 // POST /api/portal/my-shipments - Creates a new shipment for the logged-in customer
 router.post('/my-shipments', requireAuth(), async (req, res) => {
   try {
     const clerkId = req.auth.userId;
 
     // 1. Find the customer in our database
-    // This will now work, because the GET request above will have created them.
+    // This will work because the GET request above ensures they exist, 
+    // or if this is the very first action, we handle the missing customer error.
     const customer = await prisma.customer.findUnique({
       where: { clerkId },
     });
 
     if (!customer) {
-      return res.status(404).json({ error: 'Customer profile not found.' });
+      return res.status(404).json({ error: 'Customer profile not found. Please refresh the page to initialize your profile.' });
     }
 
-    // 2. Get the shipment data from the request
-    const { sender, senderEmail, receiverName, receiverPhone, destination } = req.body;
+    // 2. Get ALL shipment data from the request (Including new fields & M-Pesa number)
+    const { 
+      // Basic Info
+      sender, senderEmail, receiverName, receiverPhone, destination, 
+      // New Pickup Details
+      senderName, senderPhone, pickupAddress,
+      // Package Details
+      packageType, weight, specialInstructions, 
+      // Payment
+      paymentMethod, mpesaNumber 
+    } = req.body;
 
-    if (!sender || !receiverName || !destination) {
-      return res.status(400).json({ error: 'Sender, Receiver Name, and Destination are required.' });
+    if (!receiverName || !destination) {
+      return res.status(400).json({ error: 'Receiver Name and Destination are required.' });
     }
 
-    // 3. Create the new shipment
+    // 3. Create the new shipment with ALL details
     const tempShipment = await prisma.shipment.create({
       data: {
         trackingNumber: `temp-${Date.now()}`,
-        sender: sender,
-        senderEmail: senderEmail || null,
+        status: 'Pending', // All new shipments start as Pending
+        customerId: customer.id, // <-- Automatically link to the customer
+        
+        // --- Sender Mapping ---
+        // Use provided sender info, or fallback to the Customer Profile info
+        sender: sender || customer.shopName,
+        senderEmail: senderEmail || customer.email,
+        senderName: senderName || customer.shopName, // New Field
+        senderPhone: senderPhone,                    // New Field
+        pickupAddress: pickupAddress,                // New Field
+
+        // --- Receiver Mapping ---
         receiverName: receiverName,
         receiverPhone: receiverPhone || null,
         destination: destination,
-        status: 'Pending', // All new shipments start as Pending
-        customerId: customer.id, // <-- Automatically link to the customer
+
+        // --- Package & Payment ---
+        packageType: packageType,                    // New Field
+        weight: weight,                              // New Field
+        specialInstructions: specialInstructions,    // New Field
+        paymentMethod: paymentMethod || 'Prepaid',   // New Field
       },
     });
 
@@ -97,6 +120,19 @@ router.post('/my-shipments', requireAuth(), async (req, res) => {
       data: { trackingNumber },
     });
 
+    // 5. TRIGGER M-PESA IF PREPAID
+    // Defaulting amount to 10 KES for now as dynamic pricing isn't implemented
+    if (paymentMethod === 'Prepaid' && mpesaNumber) {
+      console.log(`Initiating M-Pesa for ${trackingNumber} to ${mpesaNumber}`);
+      
+      // We trigger this asynchronously so the user gets the shipment ID immediately
+      triggerMpesaStkPush(mpesaNumber, 10, trackingNumber)
+        .then(response => {
+          console.log("STK Push Response:", response);
+        })
+        .catch(err => console.error("STK Push Fail:", err));
+    }
+
     res.status(201).json(newShipment);
 
   } catch (error) {
@@ -104,6 +140,5 @@ router.post('/my-shipments', requireAuth(), async (req, res) => {
     res.status(500).json({ error: 'Failed to create shipment.' });
   }
 });
-
 
 export default router;

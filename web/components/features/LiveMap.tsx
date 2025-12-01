@@ -39,6 +39,7 @@ export default function LiveMap() {
     socket.on('newLocation', (data: { driverId: string; latitude: number; longitude: number }) => {
       setDriverLocations(prev => {
         const history = prev[data.driverId] || [];
+        // Keep last 20 points for trail
         const newHistory = [...history, { lat: data.latitude, lng: data.longitude }].slice(-20);
         return { ...prev, [data.driverId]: newHistory };
       });
@@ -48,7 +49,13 @@ export default function LiveMap() {
   }, []);
 
   return (
-    <MapContainer center={nairobiPosition} zoom={12} style={{ height: '100%', width: '100%', borderRadius: '0.75rem' }}>
+    // FIX: Added 'z-0 relative' to ensure map stays BEHIND sidebar and dropdowns
+    <MapContainer 
+      center={nairobiPosition} 
+      zoom={12} 
+      className="h-full w-full rounded-xl z-0 relative outline-none"
+      style={{ height: '100%', width: '100%' }}
+    >
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"

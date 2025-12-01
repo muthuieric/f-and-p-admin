@@ -4,9 +4,10 @@ import { useState, useEffect, useMemo } from "react";
 import { useApiClient } from "@/lib/api";
 import { Shipment, Driver } from "@/types";
 import { FilterBar } from "@/components/common/FilterBar";
+import { printShippingLabel } from "@/lib/print-label"; // Import the generator
 import { 
-  PlusCircle, MoreHorizontal, Loader2, ExternalLink, Package, User, 
-  MapPin, Edit2, Trash2, AlertCircle, Truck, Search, FileSignature, CheckCircle2 
+  PlusCircle, MoreHorizontal, Loader2, Package, User, 
+  MapPin, Edit2, Trash2, Truck, Eye, CreditCard, Info, Printer 
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -14,21 +15,25 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
 } from "@/components/ui/dialog";
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
+import QRCode from "react-qr-code";
 
 const getStatusColor = (status: string) => {
   switch (status) {
     case "Delivered": return "bg-green-100 text-green-700 border-green-200";
     case "In Transit": return "bg-blue-100 text-blue-700 border-blue-200";
+    case "Collected": return "bg-indigo-100 text-indigo-700 border-indigo-200";
+    case "Warehouse": return "bg-purple-100 text-purple-700 border-purple-200";
     case "Pending": return "bg-yellow-100 text-yellow-700 border-yellow-200";
     case "Delayed": return "bg-red-100 text-red-700 border-red-200";
     default: return "bg-gray-100 text-gray-700 border-gray-200";
@@ -49,19 +54,18 @@ export default function ShipmentsPage() {
     driverId: "all",
   });
 
-  const [formData, setFormData] = useState({ 
-    sender: '', senderEmail: '', receiverName: '', receiverPhone: '', 
-    destination: '', status: 'Pending', driverId: 'unassigned', signatureUrl: '' 
-  });
+  const [formData, setFormData] = useState<Partial<Shipment>>({});
   
   const [editingShipment, setEditingShipment] = useState<Shipment | null>(null);
+  const [viewingShipment, setViewingShipment] = useState<Shipment | null>(null);
+  
   const [isFormDialogOpen, setIsFormDialogOpen] = useState(false);
+  const [isViewDialogOpen, setIsViewDialogOpen] = useState(false);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [shipmentToDelete, setShipmentToDelete] = useState<Shipment | null>(null);
 
   const fetchData = async () => {
     setShipmentsLoading(true);
-    setError(null);
     try {
       const [shipmentsData, driversData] = await Promise.all([
         api.get<Shipment[]>('/shipments/list-all'),
@@ -84,32 +88,23 @@ export default function ShipmentsPage() {
       const matchesSearch = 
         !filters.search || 
         shipment.trackingNumber.toLowerCase().includes(searchLower) ||
-        shipment.sender.toLowerCase().includes(searchLower) ||
-        shipment.receiverName.toLowerCase().includes(searchLower) ||
-        shipment.destination.toLowerCase().includes(searchLower);
+        (shipment.senderName || "").toLowerCase().includes(searchLower) ||
+        (shipment.senderPhone || "").includes(searchLower) ||
+        shipment.receiverName.toLowerCase().includes(searchLower);
 
       const matchesStatus = filters.status === "all" || shipment.status === filters.status;
-
       const matchesDriver = filters.driverId === "all" || 
         (filters.driverId === "unassigned" && !shipment.driverId) ||
         shipment.driverId === filters.driverId;
 
       let matchesDate = true;
       if (filters.dateRange !== "all") {
-        const shipDate = new Date(shipment.createdAt);
+        const date = new Date(shipment.createdAt);
         const now = new Date();
         const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
         
         if (filters.dateRange === "today") {
-          matchesDate = shipDate >= startOfToday;
-        } else if (filters.dateRange === "week") {
-          const firstDayOfWeek = new Date(now);
-          firstDayOfWeek.setDate(now.getDate() - now.getDay());
-          firstDayOfWeek.setHours(0, 0, 0, 0);
-          matchesDate = shipDate >= firstDayOfWeek;
-        } else if (filters.dateRange === "month") {
-          const firstDayOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-          matchesDate = shipDate >= firstDayOfMonth;
+          matchesDate = date >= startOfToday;
         }
       }
 
@@ -117,47 +112,36 @@ export default function ShipmentsPage() {
     });
   }, [shipments, filters]);
 
-  useEffect(() => {
-    if (editingShipment) {
-      setFormData({
-        sender: editingShipment.sender,
-        senderEmail: editingShipment.senderEmail || '',
-        receiverName: editingShipment.receiverName,
-        receiverPhone: editingShipment.receiverPhone || '',
-        destination: editingShipment.destination,
-        status: editingShipment.status,
-        driverId: editingShipment.driverId || 'unassigned',
-        signatureUrl: editingShipment.signatureUrl || ''
-      });
-    } else {
-      setFormData({ 
-        sender: '', senderEmail: '', receiverName: '', receiverPhone: '', 
-        destination: '', status: 'Pending', driverId: 'unassigned', signatureUrl: ''
-      });
-    }
-  }, [editingShipment, isFormDialogOpen]);
+  const openEditModal = (shipment?: Shipment) => {
+    setEditingShipment(shipment || null);
+    setFormData(shipment ? {
+      ...shipment,
+      senderName: shipment.senderName || shipment.sender,
+      paymentMethod: shipment.paymentMethod || 'Prepaid'
+    } : { 
+      status: 'Pending', 
+      paymentMethod: 'Prepaid',
+      packageType: 'Parcel' 
+    });
+    setIsFormDialogOpen(true);
+  };
+
+  const openViewModal = (shipment: Shipment) => {
+    setViewingShipment(shipment);
+    setIsViewDialogOpen(true);
+  };
 
   const handleSubmit = async () => {
-    if (!formData.sender || !formData.receiverName || !formData.destination) {
-      alert("Please fill out required fields.");
-      return;
-    }
-    const payload = {
-      ...formData,
-      driverId: formData.driverId === 'unassigned' ? null : formData.driverId,
-    };
-
     try {
       if (editingShipment) {
-        await api.put(`/shipments/${editingShipment.id}`, payload);
+        await api.put(`/shipments/${editingShipment.id}`, formData);
       } else {
-        await api.post('/shipments', payload);
+        await api.post('/shipments', formData);
       }
       setIsFormDialogOpen(false);
-      setEditingShipment(null);
       fetchData();
     } catch (err: any) {
-      alert(`Error: ${err.message}`);
+      alert(err.message);
     }
   };
 
@@ -166,356 +150,372 @@ export default function ShipmentsPage() {
     try {
       await api.delete(`/shipments/${shipmentToDelete.id}`);
       setIsDeleteDialogOpen(false);
-      setShipmentToDelete(null);
       fetchData();
     } catch (err: any) {
-      alert(`Error: ${err.message}`);
+      alert(err.message);
     }
   };
 
-  const getDriverName = (driverId: string | null) => {
-      const driver = drivers.find(d => d.id === driverId);
-      return driver ? driver.name : 'Unassigned';
-  };
+  const formatDate = (date: string) => new Date(date).toLocaleDateString() + ' ' + new Date(date).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
 
-  const formatDate = (dateString: string | null) => {
-    if (!dateString) return 'N/A';
-    return new Date(dateString).toLocaleDateString(undefined, {
-      year: 'numeric', month: 'short', day: 'numeric'
-    });
-  };
+  const getDriverName = (id?: string | null) => drivers.find(d => d.id === id)?.name || "Unassigned";
 
   return (
     <>
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100">
-        <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 max-w-7xl">
-          
-          <div className="mb-8">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-              <div className="flex items-center gap-3 sm:gap-4">
-                <div className="p-3 bg-blue-600 rounded-xl shadow-lg shadow-blue-200">
-                  <Package className="h-7 w-7 text-white" />
-                </div>
-                <div>
-                  <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Shipments</h1>
-                  <p className="text-slate-500 mt-1 font-medium">
-                    Manage and track your deliveries
-                  </p>
-                </div>
-              </div>
-              <Button 
-                onClick={() => { setEditingShipment(null); setIsFormDialogOpen(true); }} 
-                size="lg"
-                className="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 shadow-lg hover:shadow-xl transition-all"
-              >
-                <PlusCircle className="mr-2 h-5 w-5" /> 
-                New Shipment
-              </Button>
+      <div className="space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3 sm:gap-4">
+            <div className="p-2 sm:p-3 bg-blue-600 rounded-xl shadow-lg">
+              <Package className="h-6 w-6 sm:h-7 sm:w-7 text-white" />
+            </div>
+            <div>
+              <h1 className="text-2xl sm:text-3xl font-bold text-slate-900">Shipments</h1>
+              <p className="text-sm sm:text-base text-slate-600">Manage your orders</p>
             </div>
           </div>
+          <Button onClick={() => openEditModal()} className="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 shadow-lg transition-all">
+            <PlusCircle className="mr-2 h-5 w-5" /> New Shipment
+          </Button>
+        </div>
 
-          <FilterBar
-            searchValue={filters.search}
-            onSearchChange={(val) => setFilters(prev => ({ ...prev, search: val }))}
-            searchPlaceholder="Search tracking, sender, receiver..."
-            
-            statusValue={filters.status}
-            onStatusChange={(val) => setFilters(prev => ({ ...prev, status: val }))}
-            statusOptions={[
-              { label: "Pending", value: "Pending" },
-              { label: "In Transit", value: "In Transit" },
-              { label: "Delivered", value: "Delivered" },
-              { label: "Delayed", value: "Delayed" },
-            ]}
-            
-            enableDateFilter={true}
-            dateRangeValue={filters.dateRange}
-            onDateRangeChange={(val) => setFilters(prev => ({ ...prev, dateRange: val }))}
-
-            resultCount={filteredShipments.length}
-            
-            onReset={() => setFilters({ search: "", status: "all", dateRange: "all", driverId: "all" })}
+        <FilterBar
+          searchValue={filters.search}
+          onSearchChange={(val) => setFilters(prev => ({ ...prev, search: val }))}
+          searchPlaceholder="Search tracking, sender..."
+          statusValue={filters.status}
+          onStatusChange={(val) => setFilters(prev => ({ ...prev, status: val }))}
+          statusOptions={[
+            { label: "Pending", value: "Pending" },
+            { label: "Collected", value: "Collected" },
+            { label: "Warehouse", value: "Warehouse" },
+            { label: "In Transit", value: "In Transit" },
+            { label: "Delivered", value: "Delivered" },
+            { label: "Delayed", value: "Delayed" }
+          ]}
+          enableDateFilter={true}
+          dateRangeValue={filters.dateRange}
+          onDateRangeChange={(val) => setFilters(prev => ({ ...prev, dateRange: val }))}
+          resultCount={filteredShipments.length}
+          onReset={() => setFilters({ search: "", status: "all", dateRange: "all", driverId: "all" })}
+        >
+          <Select 
+            value={filters.driverId} 
+            onValueChange={(val) => setFilters(prev => ({ ...prev, driverId: val }))}
           >
-            <Select 
-              value={filters.driverId} 
-              onValueChange={(val) => setFilters(prev => ({ ...prev, driverId: val }))}
-            >
-              <SelectTrigger className="w-full sm:w-[160px] h-10 bg-slate-50 border-slate-200">
-                <Truck className="mr-2 h-4 w-4 text-slate-500" />
-                <SelectValue placeholder="Driver" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Drivers</SelectItem>
-                <SelectItem value="unassigned">Unassigned Only</SelectItem>
-                {drivers.map(d => (
-                  <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </FilterBar>
+            <SelectTrigger className="w-full sm:w-[160px] h-10 bg-slate-50 border-slate-200">
+              <Truck className="mr-2 h-4 w-4 text-slate-500" />
+              <SelectValue placeholder="Driver" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Drivers</SelectItem>
+              <SelectItem value="unassigned">Unassigned</SelectItem>
+              {drivers.map(d => <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </FilterBar>
 
-          {shipmentsLoading ? (
-            <Card className="border-0 shadow-xl">
-              <CardContent className="flex flex-col justify-center items-center py-20">
-                <Loader2 className="h-12 w-12 animate-spin text-blue-600 mb-4" />
-                <p className="text-slate-600 text-lg font-medium">Loading data...</p>
-              </CardContent>
-            </Card>
-          ) : error ? (
-            <Card className="border-0 shadow-xl border-red-200">
-              <CardContent className="flex flex-col items-center py-20 px-4">
-                <div className="w-20 h-20 bg-red-100 rounded-full flex items-center justify-center mb-4">
-                  <AlertCircle className="h-10 w-10 text-red-600" />
-                </div>
-                <h3 className="text-xl font-bold text-red-900 mb-2">System Error</h3>
-                <p className="text-red-700 text-center mb-6">{error}</p>
-                <Button onClick={fetchData} variant="outline" className="border-red-300 text-red-700">
-                  Retry Connection
-                </Button>
-              </CardContent>
-            </Card>
-          ) : filteredShipments.length === 0 ? (
-            <Card className="border-dashed border-2 border-slate-300 shadow-none bg-slate-50/50">
-              <CardContent className="flex flex-col items-center py-20 px-4">
-                <div className="w-16 h-16 bg-slate-200 rounded-full flex items-center justify-center mb-4">
-                  <Search className="h-8 w-8 text-slate-400" />
-                </div>
-                <h3 className="text-lg font-bold text-slate-900 mb-2">No matching shipments</h3>
-                <p className="text-slate-500 text-center mb-6 max-w-md">
-                  Try adjusting your filters or search terms to find what you're looking for.
-                </p>
-                {shipments.length === 0 && (
-                  <Button onClick={() => setIsFormDialogOpen(true)}>
-                    Create New Shipment
-                  </Button>
-                )}
-              </CardContent>
-            </Card>
-          ) : (
-            <>
-              {/* Mobile Cards View */}
-              <div className="lg:hidden space-y-4">
-                {filteredShipments.map((shipment) => (
-                  <Card key={shipment.id} className="border-0 shadow-sm hover:shadow-md transition-all">
-                    <CardContent className="p-5">
-                      <div className="flex items-start justify-between mb-4">
+        {shipmentsLoading ? (
+          <div className="flex justify-center py-20"><Loader2 className="animate-spin h-10 w-10 text-blue-600" /></div>
+        ) : (
+          <>
+            <div className="lg:hidden space-y-4">
+              {filteredShipments.map((s) => (
+                <Card key={s.id} className="border-0 shadow-md">
+                  <CardContent className="p-5">
+                    <div className="flex justify-between items-start mb-4">
+                      <div className="flex items-center gap-3">
+                        <div className="bg-blue-100 p-2 rounded-full text-blue-600">
+                          <Package className="h-5 w-5" />
+                        </div>
                         <div>
-                          <div className="flex items-center gap-2 mb-2">
-                            <Package className="h-5 w-5 text-blue-600" />
-                            <h3 className="font-bold text-slate-900 font-mono">{shipment.trackingNumber}</h3>
-                          </div>
-                          <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium border ${getStatusColor(shipment.status)}`}>
-                            {shipment.status}
+                          <div className="font-bold text-slate-900">{s.trackingNumber}</div>
+                          <span className={`text-xs px-2 py-0.5 rounded-full border font-medium ${getStatusColor(s.status)}`}>
+                            {s.status}
                           </span>
                         </div>
                       </div>
                       
-                      <div className="space-y-3 mb-4 text-sm">
-                        <div className="grid grid-cols-[24px_1fr] items-center">
-                          <User className="h-4 w-4 text-slate-400" />
-                          <span className="truncate font-medium text-slate-700">{shipment.receiverName}</span>
-                        </div>
-                        <div className="grid grid-cols-[24px_1fr] items-start">
-                          <MapPin className="h-4 w-4 text-slate-400 mt-0.5" />
-                          <span className="text-slate-600 line-clamp-2">{shipment.destination}</span>
-                        </div>
-                        <div className="grid grid-cols-[24px_1fr] items-center">
-                          <Truck className="h-4 w-4 text-slate-400" />
-                          <span className="text-slate-600">{getDriverName(shipment.driverId)}</span>
-                        </div>
-                        {shipment.status === "Delivered" && (
-                          <div className="grid grid-cols-[24px_1fr] items-center text-green-700">
-                            <CheckCircle2 className="h-4 w-4 text-green-600" />
-                            <span className="font-medium">Delivered: {formatDate(shipment.updatedAt)}</span>
-                          </div>
-                        )}
-                         {shipment.signatureUrl && (
-                          <div className="grid grid-cols-[24px_1fr] items-center pt-1">
-                            <FileSignature className="h-4 w-4 text-blue-600" />
-                            <a href={shipment.signatureUrl} target="_blank" rel="noreferrer" className="text-blue-600 underline text-xs">
-                              View Proof of Delivery
-                            </a>
-                          </div>
-                        )}
-                      </div>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="ghost" size="icon" className="h-8 w-8 -mr-2"><MoreHorizontal className="h-5 w-5 text-slate-400"/></Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem onClick={() => openViewModal(s)}><Eye className="mr-2 h-4 w-4"/> View Details</DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => openEditModal(s)}><Edit2 className="mr-2 h-4 w-4"/> Edit</DropdownMenuItem>
+                          <DropdownMenuItem className="text-red-600" onClick={() => { setShipmentToDelete(s); setIsDeleteDialogOpen(true); }}><Trash2 className="mr-2 h-4 w-4"/> Delete</DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
 
-                      <div className="flex gap-2 pt-3 border-t mt-4">
-                        <Button 
-                          variant="outline" size="sm" className="flex-1"
-                          onClick={() => { setEditingShipment(shipment); setIsFormDialogOpen(true); }}
-                        >
-                          <Edit2 className="h-4 w-4 mr-1.5" /> Edit
-                        </Button>
-                        <Button 
-                          variant="outline" size="sm" className="flex-1 text-red-600 hover:bg-red-50 border-red-200"
-                          onClick={() => { setShipmentToDelete(shipment); setIsDeleteDialogOpen(true); }}
-                        >
-                          <Trash2 className="h-4 w-4 mr-1.5" /> Delete
-                        </Button>
+                    <div className="space-y-2 text-sm">
+                      <div className="flex gap-2">
+                        <User className="h-4 w-4 text-slate-400 shrink-0" />
+                        <span className="truncate text-slate-700">From: {s.senderName || s.sender}</span>
                       </div>
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
+                      <div className="flex gap-2">
+                        <MapPin className="h-4 w-4 text-slate-400 shrink-0" />
+                        <span className="truncate text-slate-700">To: {s.destination}</span>
+                      </div>
+                      <div className="flex gap-2">
+                        <Truck className="h-4 w-4 text-slate-400 shrink-0" />
+                        <span className="text-slate-700">{getDriverName(s.driverId)}</span>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
 
-              {/* Desktop Table View */}
-              <Card className="hidden lg:block border-0 shadow-xl overflow-hidden">
-                <div className="overflow-x-auto">
-                  <table className="w-full">
-                    <thead>
-                      <tr className="bg-slate-50 border-b border-slate-200 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                        <th className="px-6 py-4">Tracking</th>
-                        <th className="px-6 py-4">Status</th>
-                        <th className="px-6 py-4">Details</th>
-                        <th className="px-6 py-4">Destination</th>
-                        <th className="px-6 py-4">Driver</th>
-                        <th className="px-6 py-4">Dates</th>
-                        <th className="px-6 py-4">POD</th>
-                        <th className="px-6 py-4 text-right">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 bg-white">
-                      {filteredShipments.map((shipment) => (
-                        <tr key={shipment.id} className="hover:bg-slate-50/80 transition-colors">
-                          <td className="px-6 py-4">
-                            <div className="font-mono font-medium text-slate-900">{shipment.trackingNumber}</div>
-                          </td>
-                          <td className="px-6 py-4">
-                            <span className={`inline-flex px-2.5 py-1 rounded-full text-xs font-medium border ${getStatusColor(shipment.status)}`}>
-                              {shipment.status}
-                            </span>
-                          </td>
-                          <td className="px-6 py-4">
-                            <div className="flex flex-col max-w-[180px]">
-                              <span className="text-sm font-medium text-slate-900 truncate" title={shipment.receiverName}>
-                                {shipment.receiverName}
-                              </span>
-                              <span className="text-xs text-slate-500">
-                                From: {shipment.sender}
-                              </span>
-                            </div>
-                          </td>
-                          <td className="px-6 py-4">
-                            <span className="text-sm text-slate-600 line-clamp-1" title={shipment.destination}>
-                              {shipment.destination}
-                            </span>
-                          </td>
-                          <td className="px-6 py-4">
-                            <div className="flex items-center gap-2">
-                              {shipment.driverId ? (
-                                <div className="w-6 h-6 bg-blue-100 rounded-full flex items-center justify-center text-blue-700 text-xs font-bold">
-                                  {getDriverName(shipment.driverId).charAt(0)}
-                                </div>
-                              ) : (
-                                <div className="w-6 h-6 bg-slate-100 rounded-full flex items-center justify-center text-slate-400">
-                                  <User className="h-3 w-3" />
-                                </div>
-                              )}
-                              <span className="text-sm text-slate-700">{getDriverName(shipment.driverId)}</span>
-                            </div>
-                          </td>
-                          <td className="px-6 py-4">
-                            <div className="flex flex-col gap-1">
-                             <span className="text-xs text-slate-500">
-                                Created: {formatDate(shipment.createdAt)}
-                             </span>
-                             {shipment.status === 'Delivered' && (
-                               <span className="text-xs font-medium text-green-600">
-                                  Delivered: {formatDate(shipment.updatedAt)}
-                               </span>
-                             )}
-                            </div>
-                          </td>
-                          <td className="px-6 py-4">
-                            {shipment.signatureUrl ? (
-                              <Button variant="outline" size="sm" className="h-7 text-xs gap-1" asChild>
-                                <a href={shipment.signatureUrl} target="_blank" rel="noreferrer">
-                                  <FileSignature className="h-3 w-3" /> View
-                                </a>
-                              </Button>
-                            ) : (
-                              <span className="text-slate-300 text-xs">-</span>
-                            )}
-                          </td>
-                          <td className="px-6 py-4 text-right">
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" size="icon" className="h-8 w-8">
-                                  <MoreHorizontal className="h-4 w-4" />
-                                </Button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end">
-                                <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                                <DropdownMenuItem onClick={() => { setEditingShipment(shipment); setIsFormDialogOpen(true); }}>
-                                  <Edit2 className="mr-2 h-4 w-4" /> Edit
-                                </DropdownMenuItem>
-                                {shipment.signatureUrl && (
-                                  <DropdownMenuItem asChild>
-                                    <a href={shipment.signatureUrl} target="_blank" rel="noreferrer">
-                                      <ExternalLink className="mr-2 h-4 w-4" /> View Proof
-                                    </a>
-                                  </DropdownMenuItem>
-                                )}
-                                <DropdownMenuItem 
-                                  onClick={() => { setShipmentToDelete(shipment); setIsDeleteDialogOpen(true); }}
-                                  className="text-red-600 focus:text-red-600"
-                                >
-                                  <Trash2 className="mr-2 h-4 w-4" /> Delete
-                                </DropdownMenuItem>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </Card>
-            </>
-          )}
-        </div>
+            <Card className="border-0 shadow-xl overflow-hidden hidden lg:block">
+              <table className="w-full">
+                <thead className="bg-slate-50 border-b text-left text-xs font-bold text-slate-500 uppercase">
+                  <tr>
+                    <th className="px-6 py-4">Tracking</th>
+                    <th className="px-6 py-4">Status</th>
+                    <th className="px-6 py-4">Sender</th>
+                    <th className="px-6 py-4">Receiver</th>
+                    <th className="px-6 py-4">Driver</th>
+                    <th className="px-6 py-4">Dates</th>
+                    <th className="px-6 py-4">POD</th>
+                    <th className="px-6 py-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y bg-white">
+                  {filteredShipments.map((s) => (
+                    <tr key={s.id} className="hover:bg-slate-50">
+                      <td className="px-6 py-4 font-mono font-bold text-slate-900">{s.trackingNumber}</td>
+                      <td className="px-6 py-4">
+                        <span className={`px-2 py-1 rounded text-xs font-bold border ${getStatusColor(s.status)}`}>{s.status}</span>
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="text-sm font-medium">{s.senderName || s.sender}</div>
+                        <div className="text-xs text-slate-500 w-24 truncate">{s.senderPhone}</div>
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="text-sm font-medium">{s.receiverName}</div>
+                        <div className="text-xs text-slate-500 w-24 truncate">{s.destination}</div>
+                      </td>
+                      <td className="px-6 py-4 text-sm text-slate-600">
+                        {getDriverName(s.driverId)}
+                      </td>
+                      <td className="px-6 py-4 text-xs text-slate-500">
+                        <div><span className="font-bold">C:</span> {new Date(s.createdAt).toLocaleDateString()}</div>
+                        <div><span className="font-bold">U:</span> {new Date(s.updatedAt).toLocaleDateString()}</div>
+                      </td>
+                      <td className="px-6 py-4">
+                        {s.signatureUrl ? (
+                          <a href={s.signatureUrl} target="_blank" className="text-blue-600 hover:underline flex items-center gap-1 text-xs">
+                            <FileSignature className="h-3 w-3" /> View
+                          </a>
+                        ) : <span className="text-slate-300">-</span>}
+                      </td>
+                      <td className="px-6 py-4 text-right">
+                        <div className="flex justify-end gap-1">
+                          <Button variant="ghost" size="icon" title="View Details" onClick={() => openViewModal(s)}>
+                            <Eye className="h-4 w-4 text-blue-600" />
+                          </Button>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4"/></Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem onClick={() => openEditModal(s)}><Edit2 className="mr-2 h-4 w-4"/> Edit</DropdownMenuItem>
+                              <DropdownMenuItem className="text-red-600" onClick={() => { setShipmentToDelete(s); setIsDeleteDialogOpen(true); }}><Trash2 className="mr-2 h-4 w-4"/> Delete</DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Card>
+          </>
+        )}
       </div>
 
-      <Dialog open={isFormDialogOpen} onOpenChange={setIsFormDialogOpen}>
-        <DialogContent className="sm:max-w-[550px] rounded-2xl">
+      <Dialog open={isViewDialogOpen} onOpenChange={setIsViewDialogOpen}>
+        <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>{editingShipment ? 'Edit Shipment' : 'New Shipment'}</DialogTitle>
-            <DialogDescription>
-              Enter the delivery details below.
+            <DialogTitle className="flex justify-between items-center pr-8">
+              <span>Shipment Details</span>
+              <span className={`text-sm px-3 py-1 rounded-full border ${getStatusColor(viewingShipment?.status || '')}`}>
+                {viewingShipment?.status}
+              </span>
+            </DialogTitle>
+          </DialogHeader>
+          {viewingShipment && (
+            <div className="space-y-6 py-2">
+              
+              {/* QR Code Section */}
+              <div className="flex flex-col items-center justify-center p-4 bg-white border-2 border-dashed border-slate-200 rounded-xl">
+                <div style={{ height: "auto", margin: "0 auto", maxWidth: 128, width: "100%" }}>
+                  <QRCode
+                    size={256}
+                    style={{ height: "auto", maxWidth: "100%", width: "100%" }}
+                    value={viewingShipment.trackingNumber}
+                    viewBox={`0 0 256 256`}
+                  />
+                </div>
+                <p className="mt-2 text-xs font-mono text-slate-500 font-bold tracking-widest">{viewingShipment.trackingNumber}</p>
+                <p className="text-[10px] text-slate-400">Scan to update status</p>
+              </div>
+
+              <div className="bg-slate-100 p-4 rounded-lg flex justify-between items-center">
+                <div>
+                  <div className="text-xs text-slate-500 uppercase font-bold">Tracking Number</div>
+                  <div className="text-xl font-mono font-bold text-slate-900">{viewingShipment.trackingNumber}</div>
+                </div>
+                <div className="text-right">
+                  <div className="text-xs text-slate-500 uppercase font-bold">Date Created</div>
+                  <div className="text-sm font-medium">{formatDate(viewingShipment.createdAt)}</div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-6 relative">
+                <div className="absolute left-1/2 top-0 bottom-0 w-px bg-slate-200"></div>
+                
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2 text-blue-600 font-semibold">
+                    <User className="h-4 w-4" /> Sender
+                  </div>
+                  <div className="text-sm space-y-1">
+                    <p className="font-medium text-slate-900">{viewingShipment.senderName || viewingShipment.sender}</p>
+                    <p className="text-slate-500">{viewingShipment.senderPhone || "No Phone"}</p>
+                    <p className="text-slate-700 bg-slate-50 p-2 rounded">{viewingShipment.pickupAddress || "No Address"}</p>
+                  </div>
+                </div>
+
+                <div className="space-y-3 pl-4">
+                  <div className="flex items-center gap-2 text-green-600 font-semibold">
+                    <MapPin className="h-4 w-4" /> Receiver
+                  </div>
+                  <div className="text-sm space-y-1">
+                    <p className="font-medium text-slate-900">{viewingShipment.receiverName}</p>
+                    <p className="text-slate-500">{viewingShipment.receiverPhone || "No Phone"}</p>
+                    <p className="text-slate-700 bg-slate-50 p-2 rounded">{viewingShipment.destination}</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4 pt-4 border-t">
+                <div>
+                  <div className="text-xs text-slate-500 uppercase font-bold mb-1 flex items-center gap-1"><Package className="h-3 w-3"/> Package</div>
+                  <p className="text-sm font-medium">{viewingShipment.packageType || "N/A"} {viewingShipment.weight ? `(${viewingShipment.weight})` : ''}</p>
+                </div>
+                <div>
+                  <div className="text-xs text-slate-500 uppercase font-bold mb-1 flex items-center gap-1"><CreditCard className="h-3 w-3"/> Payment</div>
+                  <p className="text-sm font-medium">{viewingShipment.paymentMethod || "Prepaid"}</p>
+                </div>
+              </div>
+
+              {viewingShipment.specialInstructions && (
+                <div className="bg-yellow-50 p-3 rounded-lg border border-yellow-100">
+                  <div className="text-xs text-yellow-700 font-bold mb-1 flex items-center gap-1"><Info className="h-3 w-3"/> Instructions</div>
+                  <p className="text-sm text-yellow-800">{viewingShipment.specialInstructions}</p>
+                </div>
+              )}
+
+              {/* Driver Info */}
+              <div className="pt-2 border-t flex justify-between items-center">
+                <div className="text-sm">
+                  <span className="text-slate-500">Assigned Driver: </span>
+                  <span className="font-medium text-slate-900">{drivers.find(d => d.id === viewingShipment.driverId)?.name || 'Unassigned'}</span>
+                </div>
+                <div className="flex gap-2">
+                  <Button variant="outline" size="sm" onClick={() => printShippingLabel(viewingShipment)}>
+                    <Printer className="h-4 w-4 mr-2" /> Print Label
+                  </Button>
+                  {viewingShipment.signatureUrl && (
+                    <Button variant="outline" size="sm" asChild>
+                      <a href={viewingShipment.signatureUrl} target="_blank">View POD</a>
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* EDIT / CREATE DIALOG */}
+      <Dialog open={isFormDialogOpen} onOpenChange={setIsFormDialogOpen}>
+        <DialogContent className="sm:max-w-[700px] max-h-[90vh] overflow-y-auto rounded-2xl">
+          <DialogHeader className="space-y-3 pb-4 border-b">
+            <div className="mx-auto p-3 bg-blue-100 rounded-full w-fit">
+              <Package className="h-6 w-6 text-blue-600" />
+            </div>
+            <DialogTitle className="text-xl sm:text-2xl text-center">
+              {editingShipment ? 'Edit Shipment' : 'New Shipment'}
+            </DialogTitle>
+            <DialogDescription className="text-center text-sm sm:text-base">
+              {editingShipment ? 'Update delivery details.' : 'Create a new shipment order.'}
             </DialogDescription>
           </DialogHeader>
-          <div className="grid gap-4 py-4">
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="sender">Sender Name</Label>
-                <Input id="sender" value={formData.sender} onChange={(e) => setFormData({...formData, sender: e.target.value})} />
+          
+          <div className="grid gap-6 py-4">
+            
+            {/* Sender Section */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="col-span-1 md:col-span-2 flex items-center gap-2 text-blue-600 font-semibold border-b pb-2">
+                <User className="h-4 w-4" /> Sender Details
               </div>
               <div className="space-y-2">
-                <Label htmlFor="senderEmail">Sender Email</Label>
-                <Input id="senderEmail" type="email" value={formData.senderEmail} onChange={(e) => setFormData({...formData, senderEmail: e.target.value})} />
+                <Label>Sender Name</Label>
+                <Input value={formData.senderName || ''} onChange={e => setFormData({...formData, senderName: e.target.value})} className="h-10" />
+              </div>
+              <div className="space-y-2">
+                <Label>Sender Phone</Label>
+                <Input value={formData.senderPhone || ''} onChange={e => setFormData({...formData, senderPhone: e.target.value})} className="h-10" />
+              </div>
+              <div className="col-span-1 md:col-span-2 space-y-2">
+                <Label>Pickup Address</Label>
+                <Input value={formData.pickupAddress || ''} onChange={e => setFormData({...formData, pickupAddress: e.target.value})} className="h-10" />
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="receiverName">Receiver Name</Label>
-                <Input id="receiverName" value={formData.receiverName} onChange={(e) => setFormData({...formData, receiverName: e.target.value})} />
+
+            {/* Receiver Section */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="col-span-1 md:col-span-2 flex items-center gap-2 text-green-600 font-semibold border-b pb-2">
+                <MapPin className="h-4 w-4" /> Receiver Details
               </div>
               <div className="space-y-2">
-                <Label htmlFor="receiverPhone">Receiver Phone</Label>
-                <Input id="receiverPhone" value={formData.receiverPhone} onChange={(e) => setFormData({...formData, receiverPhone: e.target.value})} />
+                <Label>Receiver Name</Label>
+                <Input value={formData.receiverName || ''} onChange={e => setFormData({...formData, receiverName: e.target.value})} className="h-10" />
+              </div>
+              <div className="space-y-2">
+                <Label>Receiver Phone</Label>
+                <Input value={formData.receiverPhone || ''} onChange={e => setFormData({...formData, receiverPhone: e.target.value})} className="h-10" />
+              </div>
+              <div className="col-span-1 md:col-span-2 space-y-2">
+                <Label>Destination</Label>
+                <Input value={formData.destination || ''} onChange={e => setFormData({...formData, destination: e.target.value})} className="h-10" />
               </div>
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="destination">Destination Address</Label>
-              <Input id="destination" value={formData.destination} onChange={(e) => setFormData({...formData, destination: e.target.value})} />
-            </div>
-            <div className="grid grid-cols-2 gap-4">
+
+            {/* Logistics Section */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-100">
+              <div className="col-span-1 md:col-span-2 flex items-center gap-2 text-purple-600 font-semibold border-b pb-2 mb-2">
+                <Truck className="h-4 w-4" /> Logistics & Payment
+              </div>
+              <div className="space-y-2">
+                <Label>Assign Driver</Label>
+                <Select value={formData.driverId || "unassigned"} onValueChange={v => setFormData({...formData, driverId: v === 'unassigned' ? null : v})}>
+                  <SelectTrigger className="h-10 bg-white"><SelectValue placeholder="Select Driver"/></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="unassigned">Unassigned</SelectItem>
+                    {drivers.map(d => <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
               <div className="space-y-2">
                 <Label>Status</Label>
-                <Select value={formData.status} onValueChange={(val) => setFormData({...formData, status: val as any})}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                <Select value={formData.status} onValueChange={v => setFormData({...formData, status: v as any})}>
+                  <SelectTrigger className="h-10 bg-white"><SelectValue/></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="Pending">Pending</SelectItem>
+                    <SelectItem value="Collected">Collected</SelectItem>
+                    <SelectItem value="Warehouse">Warehouse</SelectItem>
                     <SelectItem value="In Transit">In Transit</SelectItem>
                     <SelectItem value="Delivered">Delivered</SelectItem>
                     <SelectItem value="Delayed">Delayed</SelectItem>
@@ -523,50 +523,38 @@ export default function ShipmentsPage() {
                 </Select>
               </div>
               <div className="space-y-2">
-                <Label>Assign Driver</Label>
-                <Select value={formData.driverId || "unassigned"} onValueChange={(val) => setFormData({...formData, driverId: val})}>
-                  <SelectTrigger><SelectValue placeholder="Select driver" /></SelectTrigger>
+                <Label>Payment Method</Label>
+                <Select value={formData.paymentMethod} onValueChange={v => setFormData({...formData, paymentMethod: v as any})}>
+                  <SelectTrigger className="h-10 bg-white"><SelectValue/></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="unassigned">Unassigned</SelectItem>
-                    {drivers.map(d => <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>)}
+                    <SelectItem value="Prepaid">Prepaid</SelectItem>
+                    <SelectItem value="COD">Cash on Delivery</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
+              <div className="space-y-2">
+                <Label>Package Type</Label>
+                <Input value={formData.packageType || ''} onChange={e => setFormData({...formData, packageType: e.target.value})} className="h-10 bg-white" />
+              </div>
+              <div className="col-span-1 md:col-span-2 space-y-2">
+                <Label>Instructions</Label>
+                <Textarea value={formData.specialInstructions || ''} onChange={e => setFormData({...formData, specialInstructions: e.target.value})} className="bg-white min-h-[80px]" />
+              </div>
             </div>
-            
-            {/* POD Input Field */}
-            <div className="space-y-2">
-              <Label htmlFor="signatureUrl" className="flex items-center gap-2">
-                 <FileSignature className="h-4 w-4 text-slate-500" />
-                 Proof of Delivery URL (POD)
-              </Label>
-              <Input 
-                id="signatureUrl" 
-                value={formData.signatureUrl || ''} 
-                onChange={(e) => setFormData({...formData, signatureUrl: e.target.value})} 
-                placeholder="https://..."
-              />
-            </div>
-
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsFormDialogOpen(false)}>Cancel</Button>
-            <Button onClick={handleSubmit} className="bg-blue-600 hover:bg-blue-700">Save Changes</Button>
+          <DialogFooter className="flex-col sm:flex-row gap-2">
+            <Button variant="outline" onClick={() => setIsFormDialogOpen(false)} className="w-full sm:w-auto h-11">Cancel</Button>
+            <Button onClick={handleSubmit} className="w-full sm:w-auto h-11 bg-blue-600 hover:bg-blue-700">Save Changes</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
       <AlertDialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
-        <AlertDialogContent className="rounded-2xl">
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete Shipment?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This will permanently remove tracking number {shipmentToDelete?.trackingNumber}.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
+        <AlertDialogContent>
+          <AlertDialogHeader><AlertDialogTitle>Delete Shipment?</AlertDialogTitle></AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmDelete} className="bg-red-600 hover:bg-red-700">Delete</AlertDialogAction>
+            <AlertDialogAction onClick={confirmDelete} className="bg-red-600">Delete</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

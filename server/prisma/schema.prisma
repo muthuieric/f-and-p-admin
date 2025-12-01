@@ -26,12 +26,29 @@ model Customer {
 model Shipment {
   id              String   @id @default(cuid())
   trackingNumber  String   @unique
-  sender          String
+  status          String   @default("Pending")
+  
+  // --- Sender Details ---
+  sender          String   // The Account Name (e.g. "My Shop")
+  senderName      String?  // The Real Contact Name (e.g. "John Doe")
   senderEmail     String?
+  senderPhone     String?  // Contact Phone for Pickup
+  pickupAddress   String?  // Physical Pickup Location
+
+  // --- Receiver Details ---
   receiverName    String
   receiverPhone   String?
   destination     String
-  status          String   @default("Pending")
+
+  // --- Package Details ---
+  packageType         String?  // Parcel, Box, Document
+  weight              String?  // e.g. "5kg"
+  specialInstructions String?  // Gate codes, fragility, etc.
+  
+  // --- Payment ---
+  paymentMethod       String?  @default("Prepaid") // 'Prepaid' or 'COD'
+
+  // --- System Fields ---
   pushToken       String?
   signatureUrl    String?
   createdAt       DateTime @default(now())
@@ -51,7 +68,7 @@ model Driver {
   id        String   @id @default(cuid())
   clerkId   String   @unique
   name      String
-  phone     String   // <-- THIS IS THE FIX (Removed @unique)
+  phone     String   
   email     String   @unique
   status    String   @default("Active")
   createdAt DateTime @default(now())
@@ -92,6 +109,3 @@ model Location {
 
   @@index([driverId, createdAt])
 }
-
-
-

@@ -91,7 +91,6 @@ export default function DashboardPage() {
   const fetchStats = async () => {
     if (!stats) setIsLoading(true);
     try {
-      // Note: Your API backend might not support ?range= yet, but I'm keeping the frontend logic as you had it
       const data = await api.get<DashboardStats>(`/dashboard/stats?range=${timeRange}`);
       setStats(data);
       setError(null);
@@ -129,21 +128,23 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* Segmented Control Filter */}
-        <div className="bg-white p-1 rounded-xl border border-slate-200 shadow-sm inline-flex">
-          {timeFilters.map((filter) => (
-            <button
-              key={filter.value}
-              onClick={() => { setStats(null); setTimeRange(filter.value as any); }}
-              className={`px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200 ${
-                timeRange === filter.value
-                  ? "bg-slate-900 text-white shadow-md"
-                  : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
-              }`}
-            >
-              {filter.label}
-            </button>
-          ))}
+        {/* Responsive Segmented Control Filter */}
+        <div className="overflow-x-auto pb-1 -mx-1 px-1">
+          <div className="bg-white p-1 rounded-xl border border-slate-200 shadow-sm inline-flex whitespace-nowrap">
+            {timeFilters.map((filter) => (
+              <button
+                key={filter.value}
+                onClick={() => { setStats(null); setTimeRange(filter.value as any); }}
+                className={`px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200 ${
+                  timeRange === filter.value
+                    ? "bg-slate-900 text-white shadow-md"
+                    : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                }`}
+              >
+                {filter.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -205,9 +206,9 @@ export default function DashboardPage() {
                 <CardTitle className="text-lg font-bold text-slate-900">Recent Activity</CardTitle>
                 <p className="text-sm text-slate-500">Real-time delivery feed</p>
               </div>
-              {/* <Button variant="ghost" size="sm" className="text-blue-600 hover:text-blue-700 hover:bg-blue-50">
+              <Button variant="ghost" size="sm" className="text-blue-600 hover:text-blue-700 hover:bg-blue-50">
                 View All <ChevronRight className="h-4 w-4 ml-1" />
-              </Button> */}
+              </Button>
             </div>
           </CardHeader>
           <CardContent className="p-0">
@@ -264,14 +265,12 @@ export default function DashboardPage() {
 
         {/* Right Column: Operational Summary */}
         <div className="space-y-6">
-          {/* Operational Status Card */}
           <Card className="border border-slate-200/60 shadow-sm">
             <CardHeader>
               <CardTitle className="text-sm font-medium text-slate-500">Operations Overview</CardTitle>
             </CardHeader>
             <CardContent className="space-y-6">
               
-              {/* Active Drivers Metric */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-sm">
                   <span className="flex items-center gap-2 font-medium text-slate-700">
@@ -279,13 +278,11 @@ export default function DashboardPage() {
                   </span>
                   <span className="font-bold text-slate-900">{stats?.activeDrivers || 0}</span>
                 </div>
-                {/* Visual Bar */}
                 <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
                   <div className="h-full bg-violet-500 rounded-full w-[65%]" /> 
                 </div>
               </div>
 
-              {/* Fleet Health Metric */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-sm">
                   <span className="flex items-center gap-2 font-medium text-slate-700">
@@ -293,13 +290,11 @@ export default function DashboardPage() {
                   </span>
                   <span className="font-bold text-slate-900">{stats?.operationalVehicles || 0}</span>
                 </div>
-                 {/* Visual Bar */}
                  <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
                   <div className="h-full bg-blue-500 rounded-full w-[80%]" /> 
                 </div>
               </div>
 
-              {/* Pending Tasks Metric */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-sm">
                   <span className="flex items-center gap-2 font-medium text-slate-700">
@@ -307,7 +302,6 @@ export default function DashboardPage() {
                   </span>
                   <span className="font-bold text-amber-600">{stats?.pendingCount || 0}</span>
                 </div>
-                 {/* Visual Bar */}
                  <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
                   <div 
                     className="h-full bg-amber-500 rounded-full transition-all duration-500" 
@@ -318,20 +312,6 @@ export default function DashboardPage() {
 
             </CardContent>
           </Card>
-
-          {/* Quick Tip / Insight Card */}
-          {/* <Card className="bg-gradient-to-br from-slate-900 to-slate-800 text-white border-0 shadow-xl">
-            <CardContent className="p-6 relative overflow-hidden">
-              <Activity className="absolute right-[-10px] bottom-[-10px] h-24 w-24 text-white/5" />
-              <div className="relative z-10">
-                <h3 className="font-bold text-lg mb-1">System Status</h3>
-                <p className="text-slate-300 text-sm mb-4">All systems operational. No major delays reported in the last hour.</p>
-                <Button size="sm" variant="secondary" className="w-full bg-white/10 hover:bg-white/20 text-white border-0">
-                  View System Health
-                </Button>
-              </div>
-            </CardContent>
-          </Card> */}
         </div>
 
       </div>

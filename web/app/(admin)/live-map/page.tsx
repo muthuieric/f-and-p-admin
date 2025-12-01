@@ -14,9 +14,10 @@ const LiveMapClient = dynamic(() => import('@/components/features/LiveMap'), {
 
 export default function LiveMapPage() {
   return (
-    <div className="h-[calc(100vh-8rem)] flex flex-col">
+    // Adjusted container with relative positioning and z-index 0
+    <div className="h-[calc(100vh-8rem)] flex flex-col relative z-0">
       <h1 className="text-2xl font-bold text-slate-900 mb-4">Live Fleet Tracking</h1>
-      <div className="flex-1 bg-white rounded-xl shadow-sm border border-slate-200 p-1">
+      <div className="flex-1 bg-white rounded-xl shadow-sm border border-slate-200 p-1 overflow-hidden relative z-0">
         <LiveMapClient />
       </div>
     </div>

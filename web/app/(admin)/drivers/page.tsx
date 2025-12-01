@@ -147,18 +147,18 @@ export default function DriversPage() {
   return (
     <>
       <div className="space-y-6">
-        {/* Header */}
-        <div className="flex justify-between items-center">
-          <div className="flex items-center gap-3">
+        {/* Responsive Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3 sm:gap-4">
             <div className="p-2 sm:p-3 bg-blue-600 rounded-xl shadow-lg">
               <User className="h-6 w-6 sm:h-7 sm:w-7 text-white" />
             </div>
             <div>
-              <h1 className="text-2xl font-bold text-slate-900">Drivers</h1>
-              <p className="text-sm text-slate-600">Manage your delivery team</p>
+              <h1 className="text-2xl sm:text-3xl font-bold text-slate-900">Drivers</h1>
+              <p className="text-sm sm:text-base text-slate-600">Manage your delivery team</p>
             </div>
           </div>
-          <Button onClick={() => { setEditingDriver(null); setIsFormDialogOpen(true); }} className="bg-blue-600 hover:bg-blue-700">
+          <Button onClick={() => { setEditingDriver(null); setIsFormDialogOpen(true); }} className="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 shadow-lg transition-all">
             <PlusCircle className="mr-2 h-5 w-5" /> Add Driver
           </Button>
         </div>
@@ -305,7 +305,7 @@ export default function DriversPage() {
       {/* Styled Dialogs */}
       <Dialog open={isFormDialogOpen} onOpenChange={setIsFormDialogOpen}>
         <DialogContent className="sm:max-w-[500px] rounded-2xl">
-          <DialogHeader className="space-y-3">
+          <DialogHeader className="space-y-3 pb-4 border-b">
             <div className="mx-auto p-3 bg-blue-100 rounded-full w-fit">
               <User className="h-6 w-6 text-blue-600" />
             </div>

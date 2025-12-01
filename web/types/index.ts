@@ -1,14 +1,33 @@
 export type Role = 'admin' | 'driver' | 'customer';
 
+export type ShipmentStatus = 'Pending' | 'Collected' | 'Warehouse' | 'In Transit' | 'Delivered' | 'Delayed';
+
 export interface Shipment {
   id: string;
   trackingNumber: string;
-  status: 'Pending' | 'In Transit' | 'Delivered' | 'Delayed';
-  sender: string;
+  status: ShipmentStatus;
+  
+  // Sender Details
+  sender: string;           // Account Name
+  senderName: string;       // Contact Name
   senderEmail?: string;
+  senderPhone?: string;
+  pickupAddress: string;
+
+  // Receiver Details
   receiverName: string;
   receiverPhone?: string;
   destination: string;
+
+  // Package Details
+  packageType: string;
+  weight?: string;
+  specialInstructions?: string; 
+
+  // Payment
+  paymentMethod: 'Prepaid' | 'COD';
+  
+  // System
   signatureUrl?: string | null;
   driverId?: string | null;
   createdAt: string;

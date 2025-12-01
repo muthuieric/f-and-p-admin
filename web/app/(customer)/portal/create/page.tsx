@@ -1,77 +1,265 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useApiClient } from "@/lib/api";
 import { useUser } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Send } from "lucide-react";
+import { ArrowLeft, Send, MapPin, Package, CreditCard, User, Loader2, Smartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from "@/components/ui/select";
 import Link from "next/link";
 
 export default function CreateShipmentPage() {
   const api = useApiClient();
   const { user } = useUser();
   const router = useRouter();
+  
   const [loading, setLoading] = useState(false);
+  const [progress, setProgress] = useState(0);
+
+  useEffect(() => {
+    router.prefetch("/portal");
+  }, [router]);
+
   const [formData, setFormData] = useState({
+    // Sender / Pickup
+    senderName: user?.fullName || '',
+    senderPhone: '',
+    pickupAddress: '',
+    senderEmail: user?.primaryEmailAddress?.emailAddress || '',
+    
+    // Receiver
     receiverName: '',
     receiverPhone: '',
     destination: '',
-    sender: user?.fullName || '',
-    senderEmail: user?.primaryEmailAddress?.emailAddress || ''
+    
+    // Package
+    packageType: 'Parcel',
+    weight: '',
+    specialInstructions: '',
+    
+    // Payment
+    paymentMethod: 'Prepaid',
+    mpesaNumber: '' // New field for payment
   });
+
+  const handleChange = (key: string, value: string) => {
+    setFormData(prev => ({ ...prev, [key]: value }));
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    try {
-      await api.post("/portal/my-shipments", formData);
-      router.push("/portal");
-    } catch (err: any) {
-      alert(err.message);
-    } finally {
+    setProgress(10); 
+
+    // Validate M-Pesa number if Prepaid is selected
+    if (formData.paymentMethod === 'Prepaid' && !formData.mpesaNumber) {
+      alert("Please enter a valid M-Pesa number.");
       setLoading(false);
+      return;
+    }
+
+    const interval = setInterval(() => {
+      setProgress((prev) => {
+        if (prev >= 90) return prev;
+        return prev + Math.floor(Math.random() * 10);
+      });
+    }, 150);
+    
+    const payload = {
+      ...formData,
+      sender: user?.firstName || 'Customer', 
+      status: 'Pending'
+    };
+
+    try {
+      await api.post("/portal/my-shipments", payload);
+      
+      clearInterval(interval);
+      setProgress(100);
+      
+      // If Prepaid, show a distinct message or alert
+      if (formData.paymentMethod === 'Prepaid') {
+        alert(`Request Sent! Check phone ${formData.mpesaNumber} for the payment prompt.`);
+      }
+
+      setTimeout(() => {
+        router.push("/portal");
+      }, 300);
+
+    } catch (err: any) {
+      clearInterval(interval);
+      alert(err.message || "Failed to create shipment");
+      setLoading(false);
+      setProgress(0);
     }
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 p-4 sm:p-8 flex justify-center">
-      <Card className="w-full max-w-2xl h-fit">
-        <CardHeader>
-          <Link href="/portal" className="flex items-center text-sm text-slate-500 mb-4 hover:text-blue-600">
-            <ArrowLeft className="h-4 w-4 mr-1" /> Back to Portal
-          </Link>
-          <CardTitle className="text-2xl">Create New Request</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleSubmit} className="space-y-6">
-            <div className="space-y-4">
-              <h3 className="font-medium text-slate-900 border-b pb-2">Receiver Details</h3>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label>Name</Label>
-                  <Input required onChange={e => setFormData({...formData, receiverName: e.target.value})} />
-                </div>
-                <div className="space-y-2">
-                  <Label>Phone</Label>
-                  <Input required onChange={e => setFormData({...formData, receiverPhone: e.target.value})} />
-                </div>
+    <div className="min-h-screen bg-slate-50 p-4 sm:p-8 flex justify-center pb-20">
+      <div className="w-full max-w-3xl">
+        <Link href="/portal" className="flex items-center text-sm text-slate-500 mb-6 hover:text-blue-600 transition-colors w-fit">
+          <ArrowLeft className="h-4 w-4 mr-1" /> Back to Portal
+        </Link>
+
+        <div className="mb-8">
+          <h1 className="text-3xl font-bold text-slate-900">Create New Shipment</h1>
+          <p className="text-slate-500">Fill in the details below to schedule a pickup.</p>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-6">
+          
+          {/* 1. PICKUP DETAILS */}
+          <Card className="border-0 shadow-md">
+            <CardHeader className="pb-4 border-b border-slate-100">
+              <div className="flex items-center gap-2 text-blue-600">
+                <User className="h-5 w-5" />
+                <CardTitle className="text-lg">Pickup Information</CardTitle>
+              </div>
+            </CardHeader>
+            <CardContent className="pt-6 grid md:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>Sender Name</Label>
+                <Input required value={formData.senderName} onChange={e => handleChange('senderName', e.target.value)} />
               </div>
               <div className="space-y-2">
-                <Label>Destination Address</Label>
-                <Input required placeholder="Building, Street, Area" onChange={e => setFormData({...formData, destination: e.target.value})} />
+                <Label>Sender Phone</Label>
+                <Input required placeholder="+254..." value={formData.senderPhone} onChange={e => handleChange('senderPhone', e.target.value)} />
               </div>
-            </div>
+              <div className="space-y-2 md:col-span-2">
+                <Label>Pickup Address</Label>
+                <Input required placeholder="Building, Floor, Street Name" value={formData.pickupAddress} onChange={e => handleChange('pickupAddress', e.target.value)} />
+              </div>
+            </CardContent>
+          </Card>
 
-            <Button type="submit" className="w-full bg-blue-600" disabled={loading}>
-              {loading ? "Submitting..." : <><Send className="mr-2 h-4 w-4" /> Submit Request</>}
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
+          {/* 2. DELIVERY DETAILS */}
+          <Card className="border-0 shadow-md">
+            <CardHeader className="pb-4 border-b border-slate-100">
+              <div className="flex items-center gap-2 text-green-600">
+                <MapPin className="h-5 w-5" />
+                <CardTitle className="text-lg">Delivery Details</CardTitle>
+              </div>
+            </CardHeader>
+            <CardContent className="pt-6 grid md:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>Receiver Name</Label>
+                <Input required value={formData.receiverName} onChange={e => handleChange('receiverName', e.target.value)} />
+              </div>
+              <div className="space-y-2">
+                <Label>Receiver Phone</Label>
+                <Input required placeholder="+254..." value={formData.receiverPhone} onChange={e => handleChange('receiverPhone', e.target.value)} />
+              </div>
+              <div className="space-y-2 md:col-span-2">
+                <Label>Delivery Destination</Label>
+                <Input required placeholder="Where should we drop it?" value={formData.destination} onChange={e => handleChange('destination', e.target.value)} />
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* 3. PACKAGE & PAYMENT */}
+          <Card className="border-0 shadow-md">
+            <CardHeader className="pb-4 border-b border-slate-100">
+              <div className="flex items-center gap-2 text-purple-600">
+                <Package className="h-5 w-5" />
+                <CardTitle className="text-lg">Package & Payment</CardTitle>
+              </div>
+            </CardHeader>
+            <CardContent className="pt-6 space-y-6">
+              <div className="grid md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>Package Type</Label>
+                  <Select value={formData.packageType} onValueChange={v => handleChange('packageType', v)}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Parcel">Parcel (Small)</SelectItem>
+                      <SelectItem value="Box">Box (Medium/Large)</SelectItem>
+                      <SelectItem value="Document">Document</SelectItem>
+                      <SelectItem value="Fragile">Fragile Item</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label>Approx. Weight (Optional)</Label>
+                  <Input placeholder="e.g. 5kg" value={formData.weight} onChange={e => handleChange('weight', e.target.value)} />
+                </div>
+              </div>
+              
+              <div className="space-y-2">
+                <Label>Special Instructions</Label>
+                <Textarea 
+                  placeholder="Gate codes, fragility warnings, landmarks..." 
+                  value={formData.specialInstructions} 
+                  onChange={e => handleChange('specialInstructions', e.target.value)} 
+                />
+              </div>
+
+              <div className="space-y-3 pt-2">
+                <Label className="flex items-center gap-2"><CreditCard className="h-4 w-4"/> Payment Method</Label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div 
+                    className={`border rounded-lg p-4 cursor-pointer transition-all ${formData.paymentMethod === 'Prepaid' ? 'border-green-600 bg-green-50 ring-1 ring-green-600' : 'hover:border-slate-300'}`}
+                    onClick={() => handleChange('paymentMethod', 'Prepaid')}
+                  >
+                    <div className="font-semibold text-slate-900">M-Pesa (Prepaid)</div>
+                    <div className="text-xs text-slate-500">Pay via STK Push now</div>
+                  </div>
+                  <div 
+                    className={`border rounded-lg p-4 cursor-pointer transition-all ${formData.paymentMethod === 'COD' ? 'border-blue-600 bg-blue-50 ring-1 ring-blue-600' : 'hover:border-slate-300'}`}
+                    onClick={() => handleChange('paymentMethod', 'COD')}
+                  >
+                    <div className="font-semibold text-slate-900">Cash on Delivery</div>
+                    <div className="text-xs text-slate-500">Pay driver upon pickup</div>
+                  </div>
+                </div>
+
+                {/* Conditional M-Pesa Input */}
+                {formData.paymentMethod === 'Prepaid' && (
+                  <div className="mt-4 animate-in fade-in slide-in-from-top-2">
+                    <Label htmlFor="mpesaNumber" className="flex items-center gap-2 text-green-700">
+                      <Smartphone className="h-4 w-4" /> M-Pesa Number for Payment
+                    </Label>
+                    <Input 
+                      id="mpesaNumber"
+                      placeholder="e.g., 254712345678" 
+                      value={formData.mpesaNumber} 
+                      onChange={e => handleChange('mpesaNumber', e.target.value)} 
+                      className="mt-1 border-green-200 focus:border-green-500 focus:ring-green-200"
+                    />
+                    <p className="text-xs text-slate-500 mt-1">
+                      You will receive a prompt on this phone to enter your PIN.
+                    </p>
+                  </div>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+
+          <Button 
+            type="submit" 
+            size="lg" 
+            className="w-full bg-blue-600 hover:bg-blue-700 text-lg h-12 shadow-lg transition-all duration-200" 
+            disabled={loading}
+          >
+            {loading ? (
+              <div className="flex items-center gap-2">
+                <Loader2 className="h-5 w-5 animate-spin" />
+                <span>
+                  {formData.paymentMethod === 'Prepaid' ? 'Initiating Payment...' : `Processing... ${progress}%`}
+                </span>
+              </div>
+            ) : (
+              <><Send className="mr-2 h-5 w-4" /> Submit Request</>
+            )}
+          </Button>
+        </form>
+      </div>
     </div>
   );
 }
