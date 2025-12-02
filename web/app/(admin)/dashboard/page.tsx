@@ -206,9 +206,9 @@ export default function DashboardPage() {
                 <CardTitle className="text-lg font-bold text-slate-900">Recent Activity</CardTitle>
                 <p className="text-sm text-slate-500">Real-time delivery feed</p>
               </div>
-              <Button variant="ghost" size="sm" className="text-blue-600 hover:text-blue-700 hover:bg-blue-50">
+              {/* <Button variant="ghost" size="sm" className="text-blue-600 hover:text-blue-700 hover:bg-blue-50">
                 View All <ChevronRight className="h-4 w-4 ml-1" />
-              </Button>
+              </Button> */}
             </div>
           </CardHeader>
           <CardContent className="p-0">

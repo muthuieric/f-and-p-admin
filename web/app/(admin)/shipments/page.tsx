@@ -256,7 +256,7 @@ const ShipmentsPage = () => {
                   {filteredShipments.map((s) => (
                     <tr key={s.id} className="hover:bg-slate-50">
                       <td className="px-6 py-4 font-mono font-bold text-slate-900">{s.trackingNumber}</td>
-                      <td className="px-6 py-4"><span className={`px-2 py-1 rounded text-xs font-bold border ${getStatusColor(s.status)}`}>{s.status}</span></td>
+                      <td className="px-6 py-4"><span className={`px-2.5 py-1 rounded-full text-xs font-medium border ${getStatusColor(s.status)}`}>{s.status}</span></td>
                       <td className="px-6 py-4"><div className="text-sm font-medium">{s.senderName || s.sender}</div><div className="text-xs text-slate-500 w-24 truncate">{s.senderPhone}</div></td>
                       <td className="px-6 py-4"><div className="text-sm font-medium">{s.receiverName}</div><div className="text-xs text-slate-500 w-24 truncate">{s.destination}</div></td>
                       <td className="px-6 py-4 text-sm text-slate-600">{getDriverName(s.driverId)}</td>
