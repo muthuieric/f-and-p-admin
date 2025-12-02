@@ -4,10 +4,11 @@ import { useState, useEffect, useMemo } from "react";
 import { useApiClient } from "@/lib/api";
 import { Shipment, Driver } from "@/types";
 import { FilterBar } from "@/components/common/FilterBar";
-import { printShippingLabel } from "@/lib/print-label"; // Import the generator
+import { printShippingLabel } from "@/lib/print-label";
 import { 
   PlusCircle, MoreHorizontal, Loader2, Package, User, 
-  MapPin, Edit2, Trash2, Truck, Eye, CreditCard, Info, Printer 
+  MapPin, Edit2, Trash2, Truck, Eye, CreditCard, Info, Printer,
+  FileSignature // <-- RESTORED THIS IMPORT
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -347,7 +348,6 @@ export default function ShipmentsPage() {
           {viewingShipment && (
             <div className="space-y-6 py-2">
               
-              {/* QR Code Section */}
               <div className="flex flex-col items-center justify-center p-4 bg-white border-2 border-dashed border-slate-200 rounded-xl">
                 <div style={{ height: "auto", margin: "0 auto", maxWidth: 128, width: "100%" }}>
                   <QRCode
@@ -416,7 +416,6 @@ export default function ShipmentsPage() {
                 </div>
               )}
 
-              {/* Driver Info */}
               <div className="pt-2 border-t flex justify-between items-center">
                 <div className="text-sm">
                   <span className="text-slate-500">Assigned Driver: </span>
@@ -438,7 +437,6 @@ export default function ShipmentsPage() {
         </DialogContent>
       </Dialog>
 
-      {/* EDIT / CREATE DIALOG */}
       <Dialog open={isFormDialogOpen} onOpenChange={setIsFormDialogOpen}>
         <DialogContent className="sm:max-w-[700px] max-h-[90vh] overflow-y-auto rounded-2xl">
           <DialogHeader className="space-y-3 pb-4 border-b">
@@ -455,7 +453,6 @@ export default function ShipmentsPage() {
           
           <div className="grid gap-6 py-4">
             
-            {/* Sender Section */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="col-span-1 md:col-span-2 flex items-center gap-2 text-blue-600 font-semibold border-b pb-2">
                 <User className="h-4 w-4" /> Sender Details
@@ -474,7 +471,6 @@ export default function ShipmentsPage() {
               </div>
             </div>
 
-            {/* Receiver Section */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="col-span-1 md:col-span-2 flex items-center gap-2 text-green-600 font-semibold border-b pb-2">
                 <MapPin className="h-4 w-4" /> Receiver Details
@@ -493,7 +489,6 @@ export default function ShipmentsPage() {
               </div>
             </div>
 
-            {/* Logistics Section */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-100">
               <div className="col-span-1 md:col-span-2 flex items-center gap-2 text-purple-600 font-semibold border-b pb-2 mb-2">
                 <Truck className="h-4 w-4" /> Logistics & Payment
