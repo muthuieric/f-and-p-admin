@@ -6,9 +6,10 @@ import { Shipment, Driver } from "@/types";
 import { FilterBar } from "@/components/common/FilterBar";
 import { printShippingLabel } from "@/lib/print-label";
 import { 
-  PlusCircle, MoreHorizontal, Loader2, ExternalLink, Package, User, 
-  MapPin, Edit2, Trash2, AlertCircle, Truck, Search, FileSignature, 
-  Eye, CreditCard, Info, Printer, Phone
+  PlusCircle, MoreHorizontal, Loader2, Package, User, 
+  MapPin, Edit2, Trash2, Truck, Eye, CreditCard, Info, Printer, 
+  FileSignature, // <-- RESTORED: This was causing the build error
+  Search, Phone
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -157,7 +158,6 @@ const ShipmentsPage = () => {
   return (
     <>
       <div className="space-y-6">
-        {/* Responsive Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3 sm:gap-4">
             <div className="p-2 sm:p-3 bg-blue-600 rounded-xl shadow-lg">
@@ -173,7 +173,6 @@ const ShipmentsPage = () => {
           </Button>
         </div>
 
-        {/* Filters */}
         <FilterBar
           searchValue={filters.search}
           onSearchChange={(val) => setFilters(prev => ({ ...prev, search: val }))}
