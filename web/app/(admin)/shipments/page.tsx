@@ -8,7 +8,8 @@ import { printShippingLabel } from "@/lib/print-label";
 import { 
   PlusCircle, MoreHorizontal, Loader2, Package, User, 
   MapPin, Edit2, Trash2, Truck, Eye, CreditCard, Info, Printer,
-  FileSignature // <-- RESTORED THIS IMPORT
+  FileSignature, // <--- THIS WAS MISSING, CAUSING THE ERROR
+  AlertCircle, Search, ExternalLink, Phone
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -235,7 +236,6 @@ export default function ShipmentsPage() {
                           </span>
                         </div>
                       </div>
-                      
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <Button variant="ghost" size="icon" className="h-8 w-8 -mr-2"><MoreHorizontal className="h-5 w-5 text-slate-400"/></Button>
@@ -247,7 +247,6 @@ export default function ShipmentsPage() {
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </div>
-
                     <div className="space-y-2 text-sm">
                       <div className="flex gap-2">
                         <User className="h-4 w-4 text-slate-400 shrink-0" />
@@ -347,7 +346,6 @@ export default function ShipmentsPage() {
           </DialogHeader>
           {viewingShipment && (
             <div className="space-y-6 py-2">
-              
               <div className="flex flex-col items-center justify-center p-4 bg-white border-2 border-dashed border-slate-200 rounded-xl">
                 <div style={{ height: "auto", margin: "0 auto", maxWidth: 128, width: "100%" }}>
                   <QRCode
@@ -452,7 +450,6 @@ export default function ShipmentsPage() {
           </DialogHeader>
           
           <div className="grid gap-6 py-4">
-            
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="col-span-1 md:col-span-2 flex items-center gap-2 text-blue-600 font-semibold border-b pb-2">
                 <User className="h-4 w-4" /> Sender Details
