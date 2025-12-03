@@ -1,10 +1,11 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import dynamic from "next/dynamic";
 import { useApiClient } from "@/lib/api";
 import { useUser } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Send, MapPin, Package, CreditCard, User, Loader2, Smartphone } from "lucide-react";
+import { ArrowLeft, Send, MapPin, Package, CreditCard, User, Loader2, Smartphone, Map as MapIcon } from "lucide-react"; 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,9 +14,25 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
+} from "@/components/ui/dialog";
 import Link from "next/link";
 
-export default function CreateShipmentPage() {
+// Dynamic import for the Map component
+const LocationPicker = dynamic(
+  () => import("@/components/common/LocationPicker"),
+  { 
+    ssr: false,
+    loading: () => (
+      <div className="h-[500px] flex items-center justify-center bg-slate-100 rounded-lg">
+        <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
+      </div>
+    )
+  }
+);
+
+function CreateShipmentPage() {
   const api = useApiClient();
   const { user } = useUser();
   const router = useRouter();
@@ -23,34 +40,44 @@ export default function CreateShipmentPage() {
   const [loading, setLoading] = useState(false);
   const [progress, setProgress] = useState(0);
 
+  // Map state
+  const [isMapOpen, setIsMapOpen] = useState(false);
+  const [mapField, setMapField] = useState<'pickupAddress' | 'destination' | null>(null);
+
   useEffect(() => {
     router.prefetch("/portal");
   }, [router]);
 
   const [formData, setFormData] = useState({
-    // Sender / Pickup
     senderName: user?.fullName || '',
     senderPhone: '',
     pickupAddress: '',
     senderEmail: user?.primaryEmailAddress?.emailAddress || '',
-    
-    // Receiver
     receiverName: '',
     receiverPhone: '',
     destination: '',
-    
-    // Package
     packageType: 'Parcel',
     weight: '',
     specialInstructions: '',
-    
-    // Payment
     paymentMethod: 'Prepaid',
-    mpesaNumber: '' // New field for payment
+    mpesaNumber: '' 
   });
 
   const handleChange = (key: string, value: string) => {
     setFormData(prev => ({ ...prev, [key]: value }));
+  };
+
+  const openMapPicker = (field: 'pickupAddress' | 'destination') => {
+    setMapField(field);
+    setIsMapOpen(true);
+  };
+
+  const handleLocationSelect = (address: string) => {
+    if (mapField) {
+      setFormData(prev => ({ ...prev, [mapField]: address }));
+    }
+    setIsMapOpen(false);
+    setMapField(null);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -58,7 +85,6 @@ export default function CreateShipmentPage() {
     setLoading(true);
     setProgress(10); 
 
-    // Validate M-Pesa number if Prepaid is selected
     if (formData.paymentMethod === 'Prepaid' && !formData.mpesaNumber) {
       alert("Please enter a valid M-Pesa number.");
       setLoading(false);
@@ -80,11 +106,9 @@ export default function CreateShipmentPage() {
 
     try {
       await api.post("/portal/my-shipments", payload);
-      
       clearInterval(interval);
       setProgress(100);
       
-      // If Prepaid, show a distinct message or alert
       if (formData.paymentMethod === 'Prepaid') {
         alert(`Request Sent! Check phone ${formData.mpesaNumber} for the payment prompt.`);
       }
@@ -115,7 +139,6 @@ export default function CreateShipmentPage() {
 
         <form onSubmit={handleSubmit} className="space-y-6">
           
-          {/* 1. PICKUP DETAILS */}
           <Card className="border-0 shadow-md">
             <CardHeader className="pb-4 border-b border-slate-100">
               <div className="flex items-center gap-2 text-blue-600">
@@ -132,14 +155,24 @@ export default function CreateShipmentPage() {
                 <Label>Sender Phone</Label>
                 <Input required placeholder="+254..." value={formData.senderPhone} onChange={e => handleChange('senderPhone', e.target.value)} />
               </div>
+              
               <div className="space-y-2 md:col-span-2">
                 <Label>Pickup Address</Label>
-                <Input required placeholder="Building, Floor, Street Name" value={formData.pickupAddress} onChange={e => handleChange('pickupAddress', e.target.value)} />
+                <div className="flex gap-2">
+                  <Input 
+                    required 
+                    placeholder="Building, Floor, Street Name" 
+                    value={formData.pickupAddress} 
+                    onChange={e => handleChange('pickupAddress', e.target.value)} 
+                  />
+                  <Button type="button" variant="outline" size="icon" onClick={() => openMapPicker('pickupAddress')} title="Pick on Map">
+                    <MapIcon className="h-4 w-4" />
+                  </Button>
+                </div>
               </div>
             </CardContent>
           </Card>
 
-          {/* 2. DELIVERY DETAILS */}
           <Card className="border-0 shadow-md">
             <CardHeader className="pb-4 border-b border-slate-100">
               <div className="flex items-center gap-2 text-green-600">
@@ -156,14 +189,24 @@ export default function CreateShipmentPage() {
                 <Label>Receiver Phone</Label>
                 <Input required placeholder="+254..." value={formData.receiverPhone} onChange={e => handleChange('receiverPhone', e.target.value)} />
               </div>
+              
               <div className="space-y-2 md:col-span-2">
                 <Label>Delivery Destination</Label>
-                <Input required placeholder="Where should we drop it?" value={formData.destination} onChange={e => handleChange('destination', e.target.value)} />
+                <div className="flex gap-2">
+                  <Input 
+                    required 
+                    placeholder="Where should we drop it?" 
+                    value={formData.destination} 
+                    onChange={e => handleChange('destination', e.target.value)} 
+                  />
+                  <Button type="button" variant="outline" size="icon" onClick={() => openMapPicker('destination')} title="Pick on Map">
+                    <MapIcon className="h-4 w-4" />
+                  </Button>
+                </div>
               </div>
             </CardContent>
           </Card>
 
-          {/* 3. PACKAGE & PAYMENT */}
           <Card className="border-0 shadow-md">
             <CardHeader className="pb-4 border-b border-slate-100">
               <div className="flex items-center gap-2 text-purple-600">
@@ -190,7 +233,6 @@ export default function CreateShipmentPage() {
                   <Input placeholder="e.g. 5kg" value={formData.weight} onChange={e => handleChange('weight', e.target.value)} />
                 </div>
               </div>
-              
               <div className="space-y-2">
                 <Label>Special Instructions</Label>
                 <Textarea 
@@ -199,7 +241,6 @@ export default function CreateShipmentPage() {
                   onChange={e => handleChange('specialInstructions', e.target.value)} 
                 />
               </div>
-
               <div className="space-y-3 pt-2">
                 <Label className="flex items-center gap-2"><CreditCard className="h-4 w-4"/> Payment Method</Label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -218,8 +259,6 @@ export default function CreateShipmentPage() {
                     <div className="text-xs text-slate-500">Pay driver upon pickup</div>
                   </div>
                 </div>
-
-                {/* Conditional M-Pesa Input */}
                 {formData.paymentMethod === 'Prepaid' && (
                   <div className="mt-4 animate-in fade-in slide-in-from-top-2">
                     <Label htmlFor="mpesaNumber" className="flex items-center gap-2 text-green-700">
@@ -241,12 +280,7 @@ export default function CreateShipmentPage() {
             </CardContent>
           </Card>
 
-          <Button 
-            type="submit" 
-            size="lg" 
-            className="w-full bg-blue-600 hover:bg-blue-700 text-lg h-12 shadow-lg transition-all duration-200" 
-            disabled={loading}
-          >
+          <Button type="submit" size="lg" className="w-full bg-blue-600 hover:bg-blue-700 text-lg h-12 shadow-lg transition-all duration-200" disabled={loading}>
             {loading ? (
               <div className="flex items-center gap-2">
                 <Loader2 className="h-5 w-5 animate-spin" />
@@ -260,6 +294,23 @@ export default function CreateShipmentPage() {
           </Button>
         </form>
       </div>
+
+      <Dialog open={isMapOpen} onOpenChange={setIsMapOpen}>
+        <DialogContent className="sm:max-w-[700px] p-0 overflow-hidden bg-white">
+          <DialogHeader className="p-4 pb-0 bg-white border-b">
+            <DialogTitle>Select Location</DialogTitle>
+            <DialogDescription>Search or click on the map to set the location.</DialogDescription>
+          </DialogHeader>
+          <div className="p-0">
+            <LocationPicker 
+              onSelect={handleLocationSelect} 
+              onCancel={() => setIsMapOpen(false)} 
+            />
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
+
+export default CreateShipmentPage;

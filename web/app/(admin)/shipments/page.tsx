@@ -8,8 +8,10 @@ import { printShippingLabel } from "@/lib/print-label";
 import { 
   PlusCircle, MoreHorizontal, Loader2, Package, User, 
   MapPin, Edit2, Trash2, Truck, Eye, CreditCard, Info, Printer, 
-  FileSignature, Search, Phone, AlertTriangle // <--- Added AlertTriangle
+  FileSignature, Search, Phone, AlertTriangle, Map as MapIcon,
+  Box, Weight, FileText, CheckCircle2 
 } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -324,6 +326,41 @@ const ShipmentsPage = () => {
                 <div className="space-y-3 pl-4 border-l">
                   <div className="flex items-center gap-2 text-green-600 font-semibold"><MapPin className="h-4 w-4" /> Receiver</div>
                   <div className="text-sm space-y-1"><p className="font-medium text-slate-900">{viewingShipment.receiverName}</p><p className="text-slate-500">{viewingShipment.receiverPhone || "No Phone"}</p><p className="text-slate-700 bg-slate-50 p-2 rounded">{viewingShipment.destination}</p></div>
+                </div>
+              </div>
+
+                {/* NEW: Package & Payment Section */}
+                <div className="bg-slate-50 p-4 rounded-lg border border-slate-100">
+                <div className="flex items-center gap-2 text-purple-600 font-semibold mb-3">
+                  <Package className="h-4 w-4" /> Package & Payment
+                </div>
+                <div className="grid grid-cols-2 gap-y-4 gap-x-6 text-sm">
+                  <div>
+                    <span className="flex items-center gap-1 text-slate-500 text-xs mb-0.5"><Box className="h-3 w-3" /> Type</span>
+                    <span className="font-medium text-slate-900">{viewingShipment.packageType || 'Standard'}</span>
+                  </div>
+                  <div>
+                    <span className="flex items-center gap-1 text-slate-500 text-xs mb-0.5"><Weight className="h-3 w-3" /> Weight</span>
+                    <span className="font-medium text-slate-900">{viewingShipment.weight || 'N/A'}</span>
+                  </div>
+                  <div>
+                    <span className="flex items-center gap-1 text-slate-500 text-xs mb-0.5"><CreditCard className="h-3 w-3" /> Method</span>
+                    <span className="font-medium text-slate-900">{viewingShipment.paymentMethod}</span>
+                  </div>
+                  <div>
+                    <span className="flex items-center gap-1 text-slate-500 text-xs mb-0.5"><CheckCircle2 className="h-3 w-3" /> Payment</span>
+                    <span className={`inline-flex px-2 py-0.5 rounded text-[10px] font-bold border ${viewingShipment.paymentStatus === 'Paid' ? 'bg-green-50 text-green-700 border-green-200' : 'bg-slate-200 text-slate-600 border-slate-300'}`}>
+                      {viewingShipment.paymentStatus || 'Pending'}
+                    </span>
+                  </div>
+                  {viewingShipment.specialInstructions && (
+                    <div className="col-span-2 pt-2 border-t border-slate-200 mt-1">
+                      <span className="flex items-center gap-1 text-slate-500 text-xs mb-1"><FileText className="h-3 w-3" /> Instructions</span>
+                      <p className="text-slate-700 italic bg-white p-2 rounded border border-slate-200 text-xs">
+                        "{viewingShipment.specialInstructions}"
+                      </p>
+                    </div>
+                  )}
                 </div>
               </div>
               
