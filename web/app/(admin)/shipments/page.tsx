@@ -8,8 +8,7 @@ import { printShippingLabel } from "@/lib/print-label";
 import { 
   PlusCircle, MoreHorizontal, Loader2, Package, User, 
   MapPin, Edit2, Trash2, Truck, Eye, CreditCard, Info, Printer, 
-  FileSignature, // <-- RESTORED: This was causing the build error
-  Search, Phone
+  FileSignature, Search, Phone, AlertTriangle // <--- Added AlertTriangle
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -37,7 +36,7 @@ const getStatusColor = (status: string) => {
     case "Collected": return "bg-indigo-100 text-indigo-700 border-indigo-200";
     case "Warehouse": return "bg-purple-100 text-purple-700 border-purple-200";
     case "Pending": return "bg-yellow-100 text-yellow-700 border-yellow-200";
-    case "Delayed": return "bg-red-100 text-red-700 border-red-200";
+    case "Failed": return "bg-red-100 text-red-700 border-red-200";
     default: return "bg-gray-100 text-gray-700 border-gray-200";
   }
 };
@@ -185,7 +184,7 @@ const ShipmentsPage = () => {
             { label: "Warehouse", value: "Warehouse" },
             { label: "In Transit", value: "In Transit" },
             { label: "Delivered", value: "Delivered" },
-            { label: "Delayed", value: "Delayed" }
+            { label: "Failed", value: "Failed" }
           ]}
           enableDateFilter={true}
           dateRangeValue={filters.dateRange}
@@ -222,6 +221,12 @@ const ShipmentsPage = () => {
                         <div>
                           <div className="font-bold text-slate-900">{s.trackingNumber}</div>
                           <span className={`text-xs px-2 py-0.5 rounded-full border font-medium ${getStatusColor(s.status)}`}>{s.status}</span>
+                          {/* Mobile View: Failure Reason */}
+                          {s.status === 'Failed' && s.failureReason && (
+                            <div className="text-xs text-red-600 mt-1 flex items-center gap-1 font-medium">
+                                <AlertTriangle className="h-3 w-3" /> {s.failureReason}
+                            </div>
+                          )}
                         </div>
                       </div>
                       <DropdownMenu>
@@ -256,7 +261,15 @@ const ShipmentsPage = () => {
                   {filteredShipments.map((s) => (
                     <tr key={s.id} className="hover:bg-slate-50">
                       <td className="px-6 py-4 font-mono font-bold text-slate-900">{s.trackingNumber}</td>
-                      <td className="px-6 py-4"><span className={`px-2.5 py-1 rounded-full text-xs font-medium border ${getStatusColor(s.status)}`}>{s.status}</span></td>
+                      <td className="px-6 py-4">
+                        <span className={`px-2.5 py-1 rounded-full text-xs font-medium border ${getStatusColor(s.status)}`}>{s.status}</span>
+                        {/* Desktop View: Failure Reason */}
+                        {s.status === 'Failed' && s.failureReason && (
+                            <div className="text-[10px] text-red-600 mt-1 font-medium flex items-center gap-1 max-w-[120px] leading-tight">
+                                <AlertTriangle className="h-3 w-3 shrink-0" /> {s.failureReason}
+                            </div>
+                        )}
+                      </td>
                       <td className="px-6 py-4"><div className="text-sm font-medium">{s.senderName || s.sender}</div><div className="text-xs text-slate-500 w-24 truncate">{s.senderPhone}</div></td>
                       <td className="px-6 py-4"><div className="text-sm font-medium">{s.receiverName}</div><div className="text-xs text-slate-500 w-24 truncate">{s.destination}</div></td>
                       <td className="px-6 py-4 text-sm text-slate-600">{getDriverName(s.driverId)}</td>
@@ -282,6 +295,19 @@ const ShipmentsPage = () => {
           </DialogHeader>
           {viewingShipment && (
             <div className="space-y-6 py-2">
+              {/* Failure Alert Box */}
+              {viewingShipment.status === 'Failed' && viewingShipment.failureReason && (
+                <div className="bg-red-50 border border-red-200 rounded-lg p-3 flex gap-3 items-start animate-in fade-in zoom-in-95 duration-200">
+                    <div className="bg-red-100 p-2 rounded-full">
+                        <AlertTriangle className="h-5 w-5 text-red-600" />
+                    </div>
+                    <div>
+                        <h4 className="text-sm font-bold text-red-900">Delivery Failed</h4>
+                        <p className="text-sm text-red-700 mt-0.5">{viewingShipment.failureReason}</p>
+                    </div>
+                </div>
+              )}
+
               <div className="flex flex-col items-center justify-center p-4 bg-white border-2 border-dashed border-slate-200 rounded-xl">
                 <div style={{ height: "auto", margin: "0 auto", maxWidth: 128, width: "100%" }}>
                   <QRCode size={256} style={{ height: "auto", maxWidth: "100%", width: "100%" }} value={viewingShipment.trackingNumber} viewBox={`0 0 256 256`} />
@@ -320,7 +346,6 @@ const ShipmentsPage = () => {
             <DialogTitle className="text-xl sm:text-2xl text-center">{editingShipment ? 'Edit Shipment' : 'New Shipment'}</DialogTitle>
           </DialogHeader>
           <div className="grid gap-6 py-4">
-             {/* (Form fields remain the same as previous robust version) */}
              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2"><Label>Sender Name</Label><Input value={formData.senderName || ''} onChange={e => setFormData({...formData, senderName: e.target.value})} /></div>
                 <div className="space-y-2"><Label>Sender Phone</Label><Input value={formData.senderPhone || ''} onChange={e => setFormData({...formData, senderPhone: e.target.value})} /></div>

@@ -48,6 +48,8 @@ model Shipment {
   // --- Payment ---
   paymentMethod       String?  @default("Prepaid") // 'Prepaid' or 'COD'
 
+  failureReason String?  // <--- Add this line
+
   // --- System Fields ---
   pushToken       String?
   signatureUrl    String?

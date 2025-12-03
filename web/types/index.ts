@@ -1,6 +1,6 @@
 export type Role = 'admin' | 'driver' | 'customer';
 
-export type ShipmentStatus = 'Pending' | 'Collected' | 'Warehouse' | 'In Transit' | 'Delivered' | 'Delayed';
+export type ShipmentStatus = 'Pending' | 'Collected' | 'Warehouse' | 'In Transit' | 'Delivered' | 'Failed';
 
 export interface Shipment {
   id: string;
@@ -28,6 +28,7 @@ export interface Shipment {
   paymentMethod: 'Prepaid' | 'COD';
   
   // System
+  failureReason?: string | null; // <--- Added this field
   signatureUrl?: string | null;
   driverId?: string | null;
   createdAt: string;

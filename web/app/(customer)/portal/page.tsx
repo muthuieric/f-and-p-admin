@@ -3,15 +3,15 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useUser } from "@clerk/nextjs";
 import { 
-  Loader2, Package, MapPin, CheckCircle2, Clock, Hourglass, Box, Warehouse, FileSignature, RefreshCw
+  Loader2, Package, MapPin, CheckCircle2, Clock, Hourglass, Box, Warehouse, FileSignature, AlertTriangle // <--- Added AlertTriangle
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useApiClient } from "@/lib/api";
 import { FilterBar } from "@/components/common/FilterBar";
 import { Shipment } from "@/types";
-import Link from "next/link";
 
+// Helper to get status colors
 const getStatusColor = (status: string) => {
   switch (status) {
     case "Delivered": return "bg-green-100 text-green-700 border-green-200";
@@ -19,7 +19,7 @@ const getStatusColor = (status: string) => {
     case "Collected": return "bg-indigo-100 text-indigo-700 border-indigo-200";
     case "Warehouse": return "bg-purple-100 text-purple-700 border-purple-200";
     case "Pending": return "bg-yellow-100 text-yellow-700 border-yellow-200";
-    case "Delayed": return "bg-red-100 text-red-700 border-red-200";
+    case "Failed": return "bg-red-100 text-red-700 border-red-200"; // <--- Fixed: Changed Delayed to Failed
     default: return "bg-gray-100 text-gray-700 border-gray-200";
   }
 }
@@ -29,7 +29,6 @@ export default function CustomerDashboard() {
   const api = useApiClient();
   const [shipments, setShipments] = useState<Shipment[]>([]);
   
-  // Start loading true to fetch on mount
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -50,9 +49,8 @@ export default function CustomerDashboard() {
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, [api]); // 'api' is stable enough for this use case, but the Effect is the key fix
+  }, [api]);
 
-  // --- FIX: Run only once on mount ---
   useEffect(() => {
     fetchCustomerShipments();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -72,11 +70,13 @@ export default function CustomerDashboard() {
 
   const formatDate = (dateString: string) => new Date(dateString).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
 
+  // Updated Icon Logic
   const getStatusIcon = (status: string) => {
     if (status === 'Delivered') return <CheckCircle2 className="h-6 w-6 text-green-600" />;
     if (status === 'Pending') return <Hourglass className="h-6 w-6 text-yellow-600" />;
     if (status === 'Collected') return <Box className="h-6 w-6 text-indigo-600" />;
     if (status === 'Warehouse') return <Warehouse className="h-6 w-6 text-purple-600" />;
+    if (status === 'Failed') return <AlertTriangle className="h-6 w-6 text-red-600" />; // <--- Added Icon for Failed
     return <Package className="h-6 w-6 text-blue-600" />;
   };
 
@@ -96,8 +96,6 @@ export default function CustomerDashboard() {
               <p className="text-sm text-slate-600">Track and manage your deliveries</p>
             </div>
           </div>
-          
-
         </div>
 
         <FilterBar
@@ -110,12 +108,12 @@ export default function CustomerDashboard() {
               { label: "Collected", value: "Collected" },
               { label: "In Transit", value: "In Transit" },
               { label: "Delivered", value: "Delivered" },
+              { label: "Failed", value: "Failed" }, // <--- Added option to filter by Failed
             ]}
             resultCount={filteredShipments.length}
             onReset={() => setFilters({ search: "", status: "all", dateRange: "all" })}
         />
 
-        {/* Improved Loading State Logic */}
         {isLoading && shipments.length === 0 ? (
           <div className="flex flex-col justify-center items-center py-20">
             <Loader2 className="animate-spin h-12 w-12 text-blue-600 mb-4" />
@@ -132,7 +130,7 @@ export default function CustomerDashboard() {
                     
                     {/* Left: Status & Tracking */}
                     <div className="flex items-start gap-4">
-                      <div className="w-12 h-12 rounded-full flex items-center justify-center shrink-0 bg-white border border-slate-100 shadow-sm">
+                      <div className={`w-12 h-12 rounded-full flex items-center justify-center shrink-0 border shadow-sm ${shipment.status === 'Failed' ? 'bg-red-50 border-red-100' : 'bg-white border-slate-100'}`}>
                         {getStatusIcon(shipment.status)}
                       </div>
                       
@@ -151,7 +149,15 @@ export default function CustomerDashboard() {
                           <span className={`inline-flex px-2 py-0.5 rounded text-xs font-semibold border ${getStatusColor(shipment.status)}`}>
                             {shipment.status}
                           </span>
-                          <span className="hidden sm:inline">•</span>
+                          
+                          {/* Failure Reason Display */}
+                          {shipment.status === 'Failed' && shipment.failureReason && (
+                             <span className="flex items-center gap-1 text-red-600 font-medium text-xs bg-red-50 px-2 py-0.5 rounded border border-red-100">
+                                <AlertTriangle className="h-3 w-3" /> {shipment.failureReason}
+                             </span>
+                          )}
+
+                          <span className="hidden sm:inline text-slate-300">•</span>
                           <span className="flex items-center gap-1">
                             <Clock className="h-3 w-3" /> 
                             Created: {formatDate(shipment.createdAt)}
@@ -171,7 +177,6 @@ export default function CustomerDashboard() {
                         {shipment.destination}
                       </div>
                       
-                      {/* Proof of Delivery Button */}
                       {shipment.signatureUrl && (
                         <div className="mt-2">
                           <Button variant="outline" size="sm" className="h-8 gap-2 text-blue-600 border-blue-200 hover:bg-blue-50" asChild>

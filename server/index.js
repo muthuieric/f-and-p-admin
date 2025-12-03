@@ -16,7 +16,7 @@ import dashboardRouter from './src/routes/dashboard.js';
 import trackRouter from './src/routes/track.js';
 import locationsRouter from './src/routes/locations.js';
 import usersRouter from './src/routes/users.js';
-import portalRouter from './src/routes/portal.js'; // This was the new route
+import portalRouter from './src/routes/portal.js'; 
 
 const app = express();
 const port = 4000;
@@ -76,6 +76,8 @@ app.use('/api/locations', locationsRouter);
 app.use('/api/users', usersRouter);
 app.use('/api/portal', portalRouter);
 
-httpServer.listen(port, () => {
-  console.log(`🚀 Server (and Socket.IO) is running at http://localhost:${port}`);
+// --- THE FIX IS HERE ---
+// Change: Added '0.0.0.0' as the second argument
+httpServer.listen(port, '0.0.0.0', () => {
+  console.log(`🚀 Server (and Socket.IO) is running on 0.0.0.0:${port}`);
 });
