@@ -17,6 +17,7 @@ import trackRouter from './src/routes/track.js';
 import locationsRouter from './src/routes/locations.js';
 import usersRouter from './src/routes/users.js';
 import portalRouter from './src/routes/portal.js'; 
+import mpesaRouter from './src/routes/mpesa.js'; // <--- ADD THIS
 
 const app = express();
 const port = 4000;
@@ -61,6 +62,13 @@ app.use(cors());
 // We do NOT call app.use(ClerkExpressWithAuth()) here.
 app.use(express.json({ limit: '5mb' }));
 
+// --- ADD THIS MIDDLEWARE HERE ---
+// This allows any route (like mpesa.js) to send messages to the frontend
+app.use((req, res, next) => {
+  req.io = io;
+  next();
+});
+
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', message: 'Server is healthy' });
 });
@@ -75,6 +83,7 @@ app.use('/api/track', trackRouter);
 app.use('/api/locations', locationsRouter);
 app.use('/api/users', usersRouter);
 app.use('/api/portal', portalRouter);
+app.use('/api/mpesa', mpesaRouter);
 
 // --- THE FIX IS HERE ---
 // Change: Added '0.0.0.0' as the second argument

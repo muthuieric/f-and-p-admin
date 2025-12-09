@@ -4,7 +4,7 @@ const require = createRequire(import.meta.url);
 // We need clerkClient to get the user's details
 const { requireAuth, clerkClient } = require('@clerk/express');
 import prisma from '../db.js';
-import { triggerMpesaStkPush } from '../lib/mpesa.js'; // Import the M-Pesa utility
+// import { triggerMpesaStkPush } from '../lib/mpesa.js'; // Import the M-Pesa utility
 
 const router = Router();
 
