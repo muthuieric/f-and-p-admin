@@ -24,12 +24,29 @@ export default function UserManagementClient({ users }: { users: UserData[] }) {
   const filteredUsers = useMemo(() => {
     return users.filter((user) => {
       const searchLower = search.toLowerCase();
+      const isSearching = searchLower.length > 0;
+
+      // 1. Check if Search Matches Name or Email
       const matchesSearch = 
         (user.firstName + " " + user.lastName).toLowerCase().includes(searchLower) ||
         user.email.toLowerCase().includes(searchLower);
       
-      const matchesRole = roleFilter === "all" || 
-        (roleFilter === "customer" ? user.role === "Customer" : user.role.toLowerCase() === roleFilter);
+      // 2. Check Role Logic
+      let matchesRole = false;
+
+      if (roleFilter === "all") {
+        // --- CUSTOM LOGIC HERE ---
+        if (isSearching) {
+          // If user IS searching, search across EVERYONE (Admin + Driver + Customer)
+          matchesRole = true; 
+        } else {
+          // If user is NOT searching, HIDE Customers (Show only Admin + Driver)
+          matchesRole = user.role !== "Customer"; 
+        }
+      } else {
+        // If a specific filter is selected (e.g., explicitly clicking "Customer"), show that role
+        matchesRole = (roleFilter === "customer" ? user.role === "Customer" : user.role.toLowerCase() === roleFilter);
+      }
 
       return matchesSearch && matchesRole;
     });
@@ -52,7 +69,13 @@ export default function UserManagementClient({ users }: { users: UserData[] }) {
         </div>
         <div>
           <h1 className="text-2xl font-bold text-slate-900">User Management</h1>
-          <p className="text-sm text-slate-500">{users.length} registered users</p>
+          <p className="text-sm text-slate-500">
+            {/* Update count display to be helpful */}
+            {roleFilter === "all" && search === "" 
+              ? `${filteredUsers.length} staff members (Search to see customers)` 
+              : `${filteredUsers.length} users found`
+            }
+          </p>
         </div>
       </div>
 

@@ -9,7 +9,7 @@ import {
   PlusCircle, MoreHorizontal, Loader2, Package, User, 
   MapPin, Edit2, Trash2, Truck, Eye, CreditCard, Info, Printer, 
   FileSignature, Search, Phone, AlertTriangle, Map as MapIcon,
-  Box, Weight, FileText, CheckCircle2 
+  Box, Weight, FileText, CheckCircle2, Calendar // Added Calendar icon
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -40,6 +40,16 @@ const getStatusColor = (status: string) => {
     case "Pending": return "bg-yellow-100 text-yellow-700 border-yellow-200";
     case "Failed": return "bg-red-100 text-red-700 border-red-200";
     default: return "bg-gray-100 text-gray-700 border-gray-200";
+  }
+};
+
+// New Helper for Payment Status Colors
+const getPaymentStatusColor = (status: string) => {
+  switch (status) {
+    case "Paid": return "bg-emerald-100 text-emerald-700 border-emerald-200";
+    case "Failed": return "bg-red-100 text-red-700 border-red-200";
+    case "Pending": return "bg-amber-100 text-amber-700 border-amber-200";
+    default: return "bg-slate-100 text-slate-700 border-slate-200";
   }
 };
 
@@ -245,7 +255,12 @@ const ShipmentsPage = () => {
                     <div className="space-y-2 text-sm">
                       <div className="flex gap-2"><User className="h-4 w-4 text-slate-400 shrink-0" /><span className="truncate text-slate-700">From: {s.senderName || s.sender}</span></div>
                       <div className="flex gap-2"><MapPin className="h-4 w-4 text-slate-400 shrink-0" /><span className="truncate text-slate-700">To: {s.destination}</span></div>
-                      <div className="flex gap-2"><Truck className="h-4 w-4 text-slate-400 shrink-0" /><span className="text-slate-700">{getDriverName(s.driverId)}</span></div>
+                      <div className="flex gap-2 justify-between">
+                        <div className="flex gap-2 items-center"><Truck className="h-4 w-4 text-slate-400 shrink-0" /><span className="text-slate-700">{getDriverName(s.driverId)}</span></div>
+                        <span className={`text-xs px-2 py-0.5 rounded border ${getPaymentStatusColor(s.paymentStatus || 'Pending')}`}>
+                          {s.paymentStatus || 'Pending'}
+                        </span>
+                      </div>
                     </div>
                   </CardContent>
                 </Card>
@@ -256,7 +271,15 @@ const ShipmentsPage = () => {
               <table className="w-full">
                 <thead className="bg-slate-50 border-b text-left text-xs font-bold text-slate-500 uppercase">
                   <tr>
-                    <th className="px-6 py-4">Tracking</th><th className="px-6 py-4">Status</th><th className="px-6 py-4">Sender</th><th className="px-6 py-4">Receiver</th><th className="px-6 py-4">Driver</th><th className="px-6 py-4">Dates</th><th className="px-6 py-4">POD</th><th className="px-6 py-4 text-right">Actions</th>
+                    <th className="px-6 py-4">Tracking</th>
+                    <th className="px-6 py-4">Status</th>
+                    <th className="px-6 py-4">Sender</th>
+                    <th className="px-6 py-4">Receiver</th>
+                    <th className="px-6 py-4">Driver</th>
+                    {/* Replaced Dates with Payment */}
+                    <th className="px-6 py-4">Payment</th>
+                    <th className="px-6 py-4">POD</th>
+                    <th className="px-6 py-4 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y bg-white">
@@ -265,7 +288,6 @@ const ShipmentsPage = () => {
                       <td className="px-6 py-4 font-mono font-bold text-slate-900">{s.trackingNumber}</td>
                       <td className="px-6 py-4">
                         <span className={`px-2.5 py-1 rounded-full text-xs font-medium border ${getStatusColor(s.status)}`}>{s.status}</span>
-                        {/* Desktop View: Failure Reason */}
                         {s.status === 'Failed' && s.failureReason && (
                             <div className="text-[10px] text-red-600 mt-1 font-medium flex items-center gap-1 max-w-[120px] leading-tight">
                                 <AlertTriangle className="h-3 w-3 shrink-0" /> {s.failureReason}
@@ -275,7 +297,14 @@ const ShipmentsPage = () => {
                       <td className="px-6 py-4"><div className="text-sm font-medium">{s.senderName || s.sender}</div><div className="text-xs text-slate-500 w-24 truncate">{s.senderPhone}</div></td>
                       <td className="px-6 py-4"><div className="text-sm font-medium">{s.receiverName}</div><div className="text-xs text-slate-500 w-24 truncate">{s.destination}</div></td>
                       <td className="px-6 py-4 text-sm text-slate-600">{getDriverName(s.driverId)}</td>
-                      <td className="px-6 py-4 text-xs text-slate-500"><div><span className="font-bold">C:</span> {new Date(s.createdAt).toLocaleDateString()}</div></td>
+                      
+                      {/* New Payment Column */}
+                      <td className="px-6 py-4">
+                        <span className={`px-2.5 py-1 rounded-full text-xs font-medium border ${getPaymentStatusColor(s.paymentStatus || 'Pending')}`}>
+                          {s.paymentStatus || 'Pending'}
+                        </span>
+                      </td>
+
                       <td className="px-6 py-4">{s.signatureUrl ? <a href={s.signatureUrl} target="_blank" className="text-blue-600 hover:underline flex items-center gap-1 text-xs"><FileSignature className="h-3 w-3" /> View</a> : <span className="text-slate-300">-</span>}</td>
                       <td className="px-6 py-4 text-right"><div className="flex justify-end gap-1"><Button variant="ghost" size="icon" onClick={() => openViewModal(s)}><Eye className="h-4 w-4 text-blue-600" /></Button><DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4"/></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem onClick={() => openEditModal(s)}><Edit2 className="mr-2 h-4 w-4"/> Edit</DropdownMenuItem><DropdownMenuItem className="text-red-600" onClick={() => { setShipmentToDelete(s); setIsDeleteDialogOpen(true); }}><Trash2 className="mr-2 h-4 w-4"/> Delete</DropdownMenuItem></DropdownMenuContent></DropdownMenu></div></td>
                     </tr>
@@ -297,7 +326,6 @@ const ShipmentsPage = () => {
           </DialogHeader>
           {viewingShipment && (
             <div className="space-y-6 py-2">
-              {/* Failure Alert Box */}
               {viewingShipment.status === 'Failed' && viewingShipment.failureReason && (
                 <div className="bg-red-50 border border-red-200 rounded-lg p-3 flex gap-3 items-start animate-in fade-in zoom-in-95 duration-200">
                     <div className="bg-red-100 p-2 rounded-full">
@@ -315,7 +343,10 @@ const ShipmentsPage = () => {
                   <QRCode size={256} style={{ height: "auto", maxWidth: "100%", width: "100%" }} value={viewingShipment.trackingNumber} viewBox={`0 0 256 256`} />
                 </div>
                 <p className="mt-2 text-xs font-mono text-slate-500 font-bold tracking-widest">{viewingShipment.trackingNumber}</p>
-                <p className="text-[10px] text-slate-400">Scan to update status</p>
+                <div className="flex items-center gap-1 mt-1 text-[10px] text-slate-400">
+                  <Calendar className="h-3 w-3" />
+                  <span>Created: {new Date(viewingShipment.createdAt).toLocaleString()}</span>
+                </div>
               </div>
               
               <div className="grid grid-cols-2 gap-6 relative">
@@ -329,7 +360,6 @@ const ShipmentsPage = () => {
                 </div>
               </div>
 
-                {/* NEW: Package & Payment Section */}
                 <div className="bg-slate-50 p-4 rounded-lg border border-slate-100">
                 <div className="flex items-center gap-2 text-purple-600 font-semibold mb-3">
                   <Package className="h-4 w-4" /> Package & Payment
@@ -349,7 +379,7 @@ const ShipmentsPage = () => {
                   </div>
                   <div>
                     <span className="flex items-center gap-1 text-slate-500 text-xs mb-0.5"><CheckCircle2 className="h-3 w-3" /> Payment</span>
-                    <span className={`inline-flex px-2 py-0.5 rounded text-[10px] font-bold border ${viewingShipment.paymentStatus === 'Paid' ? 'bg-green-50 text-green-700 border-green-200' : 'bg-slate-200 text-slate-600 border-slate-300'}`}>
+                    <span className={`inline-flex px-2 py-0.5 rounded text-[10px] font-bold border ${getPaymentStatusColor(viewingShipment.paymentStatus || 'Pending')}`}>
                       {viewingShipment.paymentStatus || 'Pending'}
                     </span>
                   </div>

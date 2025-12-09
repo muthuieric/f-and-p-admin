@@ -18,8 +18,14 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
 } from "@/components/ui/dialog";
 import Link from "next/link";
+import { io } from "socket.io-client";
 
-// Dynamic import for the Map component
+// Connect to backend Socket
+const socket = io(process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000", {
+  transports: ['websocket', 'polling'], 
+  autoConnect: true
+});
+
 const LocationPicker = dynamic(
   () => import("@/components/common/LocationPicker"),
   { 
@@ -39,14 +45,82 @@ function CreateShipmentPage() {
   
   const [loading, setLoading] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [isWaitingForPayment, setIsWaitingForPayment] = useState(false);
+  
+  // Payment IDs
+  const [checkoutId, setCheckoutId] = useState<string | null>(null);
+  const [currentShipmentId, setCurrentShipmentId] = useState<string | null>(null);
 
-  // Map state
   const [isMapOpen, setIsMapOpen] = useState(false);
   const [mapField, setMapField] = useState<'pickupAddress' | 'destination' | null>(null);
 
+  // --- SOCKET LISTENER ---
   useEffect(() => {
-    router.prefetch("/portal");
-  }, [router]);
+    if (!checkoutId) return;
+
+    const handlePaymentUpdate = (data: any) => {
+      if (data.checkoutRequestId === checkoutId) {
+        if (data.status === 'success') {
+          handleSuccess(data.receipt);
+        } else {
+          // Socket says failed -> User cancelled on phone
+          handleFailure(data.reason);
+        }
+      }
+    };
+
+    socket.on("payment_update", handlePaymentUpdate);
+    return () => { socket.off("payment_update", handlePaymentUpdate); };
+  }, [checkoutId]);
+
+  // --- POLLING BACKUP ---
+  useEffect(() => {
+    let interval: NodeJS.Timeout;
+    if (isWaitingForPayment && currentShipmentId) {
+      interval = setInterval(async () => {
+        try {
+          const statusData = await api.get<{paymentStatus: string, mpesaReceipt: string, failureReason: string}>(`/portal/status/${currentShipmentId}`);
+          
+          if (statusData.paymentStatus === 'Paid') {
+            handleSuccess(statusData.mpesaReceipt);
+          } else if (statusData.paymentStatus === 'Failed') {
+            handleFailure(statusData.failureReason);
+          }
+        } catch (e: any) {
+          // IF 404 -> IT MEANS BACKEND DELETED IT (ROLLBACK)
+          // This is a "Failure" state for the UI, effectively.
+          if (e.status === 404 || e.message?.includes('not found')) {
+             handleFailure("Payment cancelled or timed out");
+          }
+        }
+      }, 3000); 
+    }
+    return () => clearInterval(interval);
+  }, [isWaitingForPayment, currentShipmentId]);
+
+  const handleSuccess = (receipt: string) => {
+    setIsWaitingForPayment(false);
+    setLoading(false);
+    setTimeout(() => {
+      alert(`✅ Payment Received! Receipt: ${receipt}`);
+      router.push("/portal"); 
+    }, 100);
+  };
+
+  const handleFailure = (reason: string) => {
+    setIsWaitingForPayment(false);
+    setLoading(false);
+    
+    // RESET IDs so we don't keep polling a dead shipment
+    setCheckoutId(null);
+    setCurrentShipmentId(null);
+
+    // --- KEY CHANGE: STAY ON PAGE ---
+    setTimeout(() => {
+      alert(`❌ Payment Failed: ${reason}. Please try again.`);
+      // We do NOT redirect. User stays on form to retry.
+    }, 100);
+  };
 
   const [formData, setFormData] = useState({
     senderName: user?.fullName || '',
@@ -98,30 +172,32 @@ function CreateShipmentPage() {
       });
     }, 150);
     
-    const payload = {
-      ...formData,
-      sender: user?.firstName || 'Customer', 
-      status: 'Pending'
-    };
-
     try {
-      await api.post("/portal/my-shipments", payload);
+      const payload = {
+        ...formData,
+        sender: user?.firstName || 'Customer', 
+      };
+
+      const response = await api.post("/portal/my-shipments", payload);
+      
       clearInterval(interval);
       setProgress(100);
-      
-      if (formData.paymentMethod === 'Prepaid') {
-        alert(`Request Sent! Check phone ${formData.mpesaNumber} for the payment prompt.`);
-      }
 
-      setTimeout(() => {
-        router.push("/portal");
-      }, 300);
+      if (formData.paymentMethod === 'Prepaid' && response.mpesaResponse) {
+        setCheckoutId(response.mpesaResponse.CheckoutRequestID);
+        setCurrentShipmentId(response.shipmentId);
+        setIsWaitingForPayment(true);
+      } else {
+        if (response.paymentError) alert(response.paymentError);
+        // If it was COD or error, we still redirect
+        setTimeout(() => router.push("/portal"), 300);
+      }
 
     } catch (err: any) {
       clearInterval(interval);
-      alert(err.message || "Failed to create shipment");
       setLoading(false);
       setProgress(0);
+      alert(err.message || "Failed to create shipment. Please try again.");
     }
   };
 
@@ -280,12 +356,21 @@ function CreateShipmentPage() {
             </CardContent>
           </Card>
 
-          <Button type="submit" size="lg" className="w-full bg-blue-600 hover:bg-blue-700 text-lg h-12 shadow-lg transition-all duration-200" disabled={loading}>
+          <Button 
+            type="submit" 
+            size="lg" 
+            className={`w-full text-lg h-12 shadow-lg transition-all duration-200 ${
+              isWaitingForPayment ? 'bg-yellow-500 hover:bg-yellow-600' : 'bg-blue-600 hover:bg-blue-700'
+            }`} 
+            disabled={loading}
+          >
             {loading ? (
               <div className="flex items-center gap-2">
                 <Loader2 className="h-5 w-5 animate-spin" />
                 <span>
-                  {formData.paymentMethod === 'Prepaid' ? 'Initiating Payment...' : `Processing... ${progress}%`}
+                  {isWaitingForPayment 
+                    ? 'Check your phone for PIN...' 
+                    : `Processing... ${progress > 0 ? progress + '%' : ''}`}
                 </span>
               </div>
             ) : (

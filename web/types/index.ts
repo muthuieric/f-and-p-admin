@@ -62,3 +62,5 @@ export interface DashboardStats {
   pendingCount: number;
   recentShipments: Shipment[];
 }
+
+

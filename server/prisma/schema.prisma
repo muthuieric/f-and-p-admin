@@ -45,15 +45,20 @@ model Shipment {
   weight              String?  // e.g. "5kg"
   specialInstructions String?  // Gate codes, fragility, etc.
   
-  // --- Payment ---
+  // --- Payment Configuration ---
   paymentMethod       String?  @default("Prepaid") // 'Prepaid' or 'COD'
-  // --- Payment Tracking ---
-  paymentStatus     String   @default("Pending") // 'Pending', 'Paid', 'Failed'
-  mpesaReceipt      String?  // The transaction code (e.g., QH...)
-  checkoutRequestId String?  @unique // CRITICAL: Links the M-Pesa Callback to this shipment
 
-
-  failureReason String?  // <--- Add this line
+  // --- Payment Tracking (SECURE AUDIT FIELDS) ---
+  paymentStatus       String   @default("Pending") // 'Pending', 'Paid', 'Failed'
+  checkoutRequestId   String?  @unique // Links the M-Pesa Callback to this shipment
+  
+  // Proof of Payment (Safe to store)
+  mpesaReceipt        String?  
+  amountPaid          Decimal? // Store exact amount received
+  paidAt              DateTime? // Exact time Safaricom processed it
+  mpesaPhoneNumber    String?  // The number that actually paid
+  
+  failureReason       String? 
 
   // --- System Fields ---
   pushToken       String?

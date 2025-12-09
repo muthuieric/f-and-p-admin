@@ -5,7 +5,7 @@ import { useApiClient } from "@/lib/api";
 import { DashboardStats } from "@/types";
 import { 
   Package, Truck, UserCheck, AlertTriangle, CheckCircle2, Hourglass, Activity, 
-  MapPin, AlertCircle, Calendar, ChevronRight, ArrowUpRight
+  MapPin, AlertCircle, Calendar, ChevronRight, ArrowUpRight, Clock
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -199,22 +199,21 @@ export default function DashboardPage() {
       <div className="grid gap-6 lg:grid-cols-3">
         
         {/* Left Column: Recent Activity (Takes up 2/3 width) */}
-        <Card className="lg:col-span-2 border-0 shadow-lg shadow-slate-200/50 bg-white overflow-hidden">
-          <CardHeader className="border-b border-slate-100 bg-white/50 backdrop-blur-sm sticky top-0 z-10">
+        <Card className="lg:col-span-2 border-0 shadow-lg shadow-slate-200/50 bg-white overflow-hidden flex flex-col">
+          <CardHeader className="border-b border-slate-100 bg-white/50 backdrop-blur-sm sticky top-0 z-10 shrink-0">
             <div className="flex items-center justify-between">
               <div className="space-y-1">
                 <CardTitle className="text-lg font-bold text-slate-900">Recent Activity</CardTitle>
                 <p className="text-sm text-slate-500">Real-time delivery feed</p>
               </div>
-              {/* <Button variant="ghost" size="sm" className="text-blue-600 hover:text-blue-700 hover:bg-blue-50">
-                View All <ChevronRight className="h-4 w-4 ml-1" />
-              </Button> */}
             </div>
           </CardHeader>
-          <CardContent className="p-0">
+          
+          {/* VERTICAL SCROLLABLE CONTENT - Height adjusted to show ~5 items */}
+          <CardContent className="p-0 overflow-y-auto max-h-[350px] scrollbar-thin scrollbar-thumb-slate-200">
             {isLoading && !stats ? (
               <div className="p-8 space-y-4">
-                {Array(3).fill(0).map((_, i) => (
+                {Array(5).fill(0).map((_, i) => (
                   <div key={i} className="flex items-center gap-4 animate-pulse">
                     <div className="h-10 w-10 bg-slate-100 rounded-full" />
                     <div className="space-y-2 flex-1">
@@ -252,9 +251,10 @@ export default function DashboardPage() {
                       <span className={`px-2.5 py-1 rounded-full text-xs font-medium border ${getStatusBadge(shipment.status)}`}>
                         {shipment.status}
                       </span>
-                      <p className="text-[10px] text-slate-400 mt-1.5 font-medium uppercase tracking-wide">
+                      <div className="flex items-center justify-end gap-1 mt-1.5 text-[10px] text-slate-400 font-medium uppercase tracking-wide">
+                        <Clock className="h-3 w-3" />
                         {new Date(shipment.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                      </p>
+                      </div>
                     </div>
                   </div>
                 ))}

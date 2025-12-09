@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useUser } from "@clerk/nextjs";
 import { 
-  Loader2, Package, MapPin, CheckCircle2, Clock, Hourglass, Box, Warehouse, FileSignature, AlertTriangle // <--- Added AlertTriangle
+  Loader2, Package, MapPin, CheckCircle2, Clock, Hourglass, Box, Warehouse, FileSignature, AlertTriangle, CreditCard 
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,7 @@ import { useApiClient } from "@/lib/api";
 import { FilterBar } from "@/components/common/FilterBar";
 import { Shipment } from "@/types";
 
-// Helper to get status colors
+// Helper to get shipment status colors
 const getStatusColor = (status: string) => {
   switch (status) {
     case "Delivered": return "bg-green-100 text-green-700 border-green-200";
@@ -19,10 +19,20 @@ const getStatusColor = (status: string) => {
     case "Collected": return "bg-indigo-100 text-indigo-700 border-indigo-200";
     case "Warehouse": return "bg-purple-100 text-purple-700 border-purple-200";
     case "Pending": return "bg-yellow-100 text-yellow-700 border-yellow-200";
-    case "Failed": return "bg-red-100 text-red-700 border-red-200"; // <--- Fixed: Changed Delayed to Failed
+    case "Failed": return "bg-red-100 text-red-700 border-red-200";
     default: return "bg-gray-100 text-gray-700 border-gray-200";
   }
 }
+
+// Helper for Payment Status Colors (NEW)
+const getPaymentStatusColor = (status: string) => {
+  switch (status) {
+    case "Paid": return "bg-emerald-100 text-emerald-700 border-emerald-200";
+    case "Failed": return "bg-red-100 text-red-700 border-red-200";
+    case "Pending": return "bg-amber-100 text-amber-700 border-amber-200";
+    default: return "bg-slate-100 text-slate-700 border-slate-200";
+  }
+};
 
 export default function CustomerDashboard() {
   const { user } = useUser();
@@ -53,7 +63,6 @@ export default function CustomerDashboard() {
 
   useEffect(() => {
     fetchCustomerShipments();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); 
 
   const filteredShipments = useMemo(() => {
@@ -70,20 +79,18 @@ export default function CustomerDashboard() {
 
   const formatDate = (dateString: string) => new Date(dateString).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
 
-  // Updated Icon Logic
   const getStatusIcon = (status: string) => {
     if (status === 'Delivered') return <CheckCircle2 className="h-6 w-6 text-green-600" />;
     if (status === 'Pending') return <Hourglass className="h-6 w-6 text-yellow-600" />;
     if (status === 'Collected') return <Box className="h-6 w-6 text-indigo-600" />;
     if (status === 'Warehouse') return <Warehouse className="h-6 w-6 text-purple-600" />;
-    if (status === 'Failed') return <AlertTriangle className="h-6 w-6 text-red-600" />; // <--- Added Icon for Failed
+    if (status === 'Failed') return <AlertTriangle className="h-6 w-6 text-red-600" />;
     return <Package className="h-6 w-6 text-blue-600" />;
   };
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100">
       <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 max-w-7xl">
-        {/* Header */}
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-8 gap-4">
           <div className="flex items-center gap-3 sm:gap-4">
             <div className="p-2 sm:p-3 bg-blue-600 rounded-xl shadow-lg">
@@ -108,7 +115,7 @@ export default function CustomerDashboard() {
               { label: "Collected", value: "Collected" },
               { label: "In Transit", value: "In Transit" },
               { label: "Delivered", value: "Delivered" },
-              { label: "Failed", value: "Failed" }, // <--- Added option to filter by Failed
+              { label: "Failed", value: "Failed" },
             ]}
             resultCount={filteredShipments.length}
             onReset={() => setFilters({ search: "", status: "all", dateRange: "all" })}
@@ -146,11 +153,17 @@ export default function CustomerDashboard() {
                         )}
                         
                         <div className="flex flex-wrap items-center gap-2 mt-1 text-sm text-slate-500">
+                          {/* Shipment Status Badge */}
                           <span className={`inline-flex px-2 py-0.5 rounded text-xs font-semibold border ${getStatusColor(shipment.status)}`}>
                             {shipment.status}
                           </span>
+
+                          {/* NEW: Payment Status Badge */}
+                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold border ${getPaymentStatusColor(shipment.paymentStatus || 'Pending')}`}>
+                            <CreditCard className="h-3 w-3" />
+                            {shipment.paymentStatus || 'Pending'}
+                          </span>
                           
-                          {/* Failure Reason Display */}
                           {shipment.status === 'Failed' && shipment.failureReason && (
                              <span className="flex items-center gap-1 text-red-600 font-medium text-xs bg-red-50 px-2 py-0.5 rounded border border-red-100">
                                 <AlertTriangle className="h-3 w-3" /> {shipment.failureReason}
