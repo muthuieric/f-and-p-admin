@@ -9,7 +9,7 @@ import {
   PlusCircle, MoreHorizontal, Loader2, Package, User, 
   MapPin, Edit2, Trash2, Truck, Eye, CreditCard, Info, Printer, 
   FileSignature, Search, Phone, AlertTriangle, Map as MapIcon,
-  Box, Weight, FileText, CheckCircle2, Calendar // Added Calendar icon
+  Box, Weight, FileText, CheckCircle2, Calendar
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -43,7 +43,6 @@ const getStatusColor = (status: string) => {
   }
 };
 
-// New Helper for Payment Status Colors
 const getPaymentStatusColor = (status: string) => {
   switch (status) {
     case "Paid": return "bg-emerald-100 text-emerald-700 border-emerald-200";
@@ -298,7 +297,7 @@ const ShipmentsPage = () => {
                       <td className="px-6 py-4"><div className="text-sm font-medium">{s.receiverName}</div><div className="text-xs text-slate-500 w-24 truncate">{s.destination}</div></td>
                       <td className="px-6 py-4 text-sm text-slate-600">{getDriverName(s.driverId)}</td>
                       
-                      {/* New Payment Column */}
+                      {/* Payment Column */}
                       <td className="px-6 py-4">
                         <span className={`px-2.5 py-1 rounded-full text-xs font-medium border ${getPaymentStatusColor(s.paymentStatus || 'Pending')}`}>
                           {s.paymentStatus || 'Pending'}
@@ -428,7 +427,8 @@ const ShipmentsPage = () => {
              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2 pt-2 border-t bg-slate-50 p-3 rounded">
                 <div className="space-y-2"><Label>Driver</Label><Select value={formData.driverId || "unassigned"} onValueChange={v => setFormData({...formData, driverId: v === 'unassigned' ? null : v})}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent><SelectItem value="unassigned">Unassigned</SelectItem>{drivers.map(d => <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>)}</SelectContent></Select></div>
                 <div className="space-y-2"><Label>Status</Label><Select value={formData.status} onValueChange={v => setFormData({...formData, status: v as any})}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent><SelectItem value="Pending">Pending</SelectItem><SelectItem value="Collected">Collected</SelectItem><SelectItem value="In Transit">In Transit</SelectItem><SelectItem value="Delivered">Delivered</SelectItem></SelectContent></Select></div>
-                <div className="space-y-2"><Label>Payment</Label><Select value={formData.paymentMethod} onValueChange={v => setFormData({...formData, paymentMethod: v as any})}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent><SelectItem value="Prepaid">Prepaid</SelectItem><SelectItem value="COD">Cash on Delivery</SelectItem></SelectContent></Select></div>
+                {/* FIX: Ensure paymentMethod uses '?? undefined' to handle nulls */}
+                <div className="space-y-2"><Label>Payment</Label><Select value={formData.paymentMethod ?? undefined} onValueChange={v => setFormData({...formData, paymentMethod: v as any})}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent><SelectItem value="Prepaid">Prepaid</SelectItem><SelectItem value="COD">Cash on Delivery</SelectItem></SelectContent></Select></div>
              </div>
           </div>
           <DialogFooter><Button onClick={handleSubmit}>Save Changes</Button></DialogFooter>

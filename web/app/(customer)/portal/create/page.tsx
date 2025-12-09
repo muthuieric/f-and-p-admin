@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import { useApiClient } from "@/lib/api";
 import { useUser } from "@clerk/nextjs";
@@ -38,6 +38,19 @@ const LocationPicker = dynamic(
   }
 );
 
+// --- FIX: Define the expected API response structure ---
+interface CreateShipmentResponse {
+  success: boolean;
+  trackingNumber: string;
+  shipmentId: string;
+  mpesaResponse?: {
+    CheckoutRequestID: string;
+    ResponseCode: string;
+    CustomerMessage: string;
+  };
+  paymentError?: string;
+}
+
 function CreateShipmentPage() {
   const api = useApiClient();
   const { user } = useUser();
@@ -45,16 +58,17 @@ function CreateShipmentPage() {
   
   const [loading, setLoading] = useState(false);
   const [progress, setProgress] = useState(0);
-  const [isWaitingForPayment, setIsWaitingForPayment] = useState(false);
   
-  // Payment IDs
+  // Payment State
+  const [isWaitingForPayment, setIsWaitingForPayment] = useState(false);
   const [checkoutId, setCheckoutId] = useState<string | null>(null);
   const [currentShipmentId, setCurrentShipmentId] = useState<string | null>(null);
 
+  // Map state
   const [isMapOpen, setIsMapOpen] = useState(false);
   const [mapField, setMapField] = useState<'pickupAddress' | 'destination' | null>(null);
 
-  // --- SOCKET LISTENER ---
+  // --- STRATEGY 1: SOCKET LISTENER ---
   useEffect(() => {
     if (!checkoutId) return;
 
@@ -63,7 +77,6 @@ function CreateShipmentPage() {
         if (data.status === 'success') {
           handleSuccess(data.receipt);
         } else {
-          // Socket says failed -> User cancelled on phone
           handleFailure(data.reason);
         }
       }
@@ -73,31 +86,35 @@ function CreateShipmentPage() {
     return () => { socket.off("payment_update", handlePaymentUpdate); };
   }, [checkoutId]);
 
-  // --- POLLING BACKUP ---
+  // --- STRATEGY 2: POLLING BACKUP ---
   useEffect(() => {
     let interval: NodeJS.Timeout;
+
     if (isWaitingForPayment && currentShipmentId) {
+      console.log("🔄 Starting polling for shipment:", currentShipmentId);
       interval = setInterval(async () => {
         try {
+          // This calls the status endpoint
           const statusData = await api.get<{paymentStatus: string, mpesaReceipt: string, failureReason: string}>(`/portal/status/${currentShipmentId}`);
           
           if (statusData.paymentStatus === 'Paid') {
             handleSuccess(statusData.mpesaReceipt);
           } else if (statusData.paymentStatus === 'Failed') {
-            handleFailure(statusData.failureReason);
+            handleFailure(statusData.failureReason || 'Payment failed');
           }
         } catch (e: any) {
-          // IF 404 -> IT MEANS BACKEND DELETED IT (ROLLBACK)
-          // This is a "Failure" state for the UI, effectively.
+          // If 404, it means backend deleted the shipment (Rollback)
           if (e.status === 404 || e.message?.includes('not found')) {
              handleFailure("Payment cancelled or timed out");
           }
         }
-      }, 3000); 
+      }, 3000); // Check every 3 seconds
     }
+
     return () => clearInterval(interval);
   }, [isWaitingForPayment, currentShipmentId]);
 
+  // Common Success Handler
   const handleSuccess = (receipt: string) => {
     setIsWaitingForPayment(false);
     setLoading(false);
@@ -107,18 +124,16 @@ function CreateShipmentPage() {
     }, 100);
   };
 
+  // Common Failure Handler
   const handleFailure = (reason: string) => {
     setIsWaitingForPayment(false);
     setLoading(false);
     
-    // RESET IDs so we don't keep polling a dead shipment
     setCheckoutId(null);
     setCurrentShipmentId(null);
 
-    // --- KEY CHANGE: STAY ON PAGE ---
     setTimeout(() => {
       alert(`❌ Payment Failed: ${reason}. Please try again.`);
-      // We do NOT redirect. User stays on form to retry.
     }, 100);
   };
 
@@ -178,18 +193,19 @@ function CreateShipmentPage() {
         sender: user?.firstName || 'Customer', 
       };
 
-      const response = await api.post("/portal/my-shipments", payload);
+      // --- FIX: Added <CreateShipmentResponse> generic here ---
+      const response = await api.post<CreateShipmentResponse>("/portal/my-shipments", payload);
       
       clearInterval(interval);
       setProgress(100);
 
+      // Now TypeScript knows 'response' has 'mpesaResponse'
       if (formData.paymentMethod === 'Prepaid' && response.mpesaResponse) {
         setCheckoutId(response.mpesaResponse.CheckoutRequestID);
         setCurrentShipmentId(response.shipmentId);
         setIsWaitingForPayment(true);
       } else {
         if (response.paymentError) alert(response.paymentError);
-        // If it was COD or error, we still redirect
         setTimeout(() => router.push("/portal"), 300);
       }
 
