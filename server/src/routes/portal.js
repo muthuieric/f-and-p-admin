@@ -54,7 +54,7 @@ router.post('/my-shipments', requireAuth(), async (req, res) => {
       paymentMethod, mpesaNumber 
     } = req.body;
 
-    // 1. Create the Shipment (Temporarily)
+    // Create Shipment
     const tempShipment = await prisma.shipment.create({
       data: {
         trackingNumber: `temp-${Date.now()}`,
@@ -76,33 +76,37 @@ router.post('/my-shipments', requireAuth(), async (req, res) => {
 
     if (paymentMethod === 'Prepaid' && mpesaNumber) {
       console.log(`Initiating M-Pesa for ${trackingNumber} to ${mpesaNumber}`);
-      
       try {
-        // 2. Try M-Pesa (1 KES)
         const stkResponse = await triggerStkPush(mpesaNumber, 1); 
         mpesaData = stkResponse;
 
-        // 3. Success? Finalize the shipment
         await prisma.shipment.update({
           where: { id: tempShipment.id },
           data: { trackingNumber, checkoutRequestId: stkResponse.CheckoutRequestID },
         });
-
       } catch (err) {
         console.error("STK Push Failed:", err);
         
-        // 4. FAILURE ROLLBACK: Delete the shipment we just created!
-        await prisma.shipment.delete({ 
-          where: { id: tempShipment.id } 
+        // ⚠️ CRITICAL FIX: REMOVED "await prisma.shipment.delete(...)"
+        // Instead, just mark status as Failed so the record persists
+        await prisma.shipment.update({
+          where: { id: tempShipment.id },
+          data: { 
+            trackingNumber, 
+            paymentStatus: 'Failed', 
+            failureReason: 'Initiation Failed (Network/Number)' 
+          },
         });
 
-        // Return Error so frontend knows to let user try again
-        return res.status(400).json({ 
-          error: "M-Pesa initiation failed (Invalid Phone?). Shipment cancelled. Please try again." 
+        // Return 201 (Created) instead of 400 so the frontend doesn't crash
+        return res.status(201).json({ 
+          success: true, 
+          trackingNumber,
+          shipmentId: tempShipment.id, 
+          paymentError: "M-Pesa failed to start. Please try again." 
         });
       }
     } else {
-      // COD: Just finalize
       await prisma.shipment.update({
         where: { id: tempShipment.id },
         data: { trackingNumber },
@@ -129,7 +133,6 @@ router.get('/status/:id', requireAuth(), async (req, res) => {
       where: { id: req.params.id },
       select: { paymentStatus: true, mpesaReceipt: true, failureReason: true }
     });
-    // Handle deleted/missing shipments gracefully
     if (!shipment) return res.status(404).json({ error: "Shipment not found" });
     res.json(shipment);
   } catch (error) {

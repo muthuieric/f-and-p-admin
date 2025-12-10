@@ -47,34 +47,33 @@ router.post('/callback', async (req, res) => {
     const { ResultCode, ResultDesc, CallbackMetadata, CheckoutRequestID } = Body.stkCallback;
 
     if (ResultCode === 0) {
-      // Extract Data safely
+      // --- SUCCESS CASE ---
       const amountVal = CallbackMetadata.Item.find(i => i.Name === 'Amount')?.Value;
       const receipt = CallbackMetadata.Item.find(i => i.Name === 'MpesaReceiptNumber')?.Value;
       const phoneVal = CallbackMetadata.Item.find(i => i.Name === 'PhoneNumber')?.Value;
       const dateVal = CallbackMetadata.Item.find(i => i.Name === 'TransactionDate')?.Value;
 
-      console.log(`✅ PAYMENT CONFIRMED: ${receipt} | Amount: ${amountVal}`);
+      console.log(`✅ PAYMENT CONFIRMED: ${receipt}`);
 
-      // Parse Safaricom Date (YYYYMMDDHHmmss) to JS Date
       let transactionDate = new Date();
       if (dateVal) {
         const str = String(dateVal);
-        const year = str.substring(0, 4);
-        const month = str.substring(4, 6) - 1; // Months are 0-indexed in JS
-        const day = str.substring(6, 8);
-        const hour = str.substring(8, 10);
-        const minute = str.substring(10, 12);
-        const second = str.substring(12, 14);
-        transactionDate = new Date(year, month, day, hour, minute, second);
+        transactionDate = new Date(
+          Number(str.substring(0, 4)), 
+          Number(str.substring(4, 6)) - 1, 
+          Number(str.substring(6, 8)), 
+          Number(str.substring(8, 10)), 
+          Number(str.substring(10, 12)), 
+          Number(str.substring(12, 14))
+        );
       }
 
-      // UPDATE DATABASE: Save Receipt, Amount, Date, and Phone
       await prisma.shipment.updateMany({
         where: { checkoutRequestId: CheckoutRequestID },
         data: { 
           paymentStatus: 'Paid', 
           mpesaReceipt: receipt,
-          amountPaid: amountVal,
+          amountPaid: String(amountVal), 
           mpesaPhoneNumber: String(phoneVal),
           paidAt: transactionDate
         }
@@ -90,11 +89,17 @@ router.post('/callback', async (req, res) => {
       }
 
     } else {
+      // --- FAILURE CASE (User Cancelled / Timeout) ---
       console.log(`❌ PAYMENT FAILED: ${ResultDesc}`);
       
-      // Rollback: Delete the shipment if payment fails immediately
-      await prisma.shipment.deleteMany({
-        where: { checkoutRequestId: CheckoutRequestID }
+      // ⚠️ CRITICAL FIX: DO NOT DELETE SHIPMENT HERE!
+      // We only update the status to 'Failed' so the user can retry.
+      await prisma.shipment.updateMany({
+        where: { checkoutRequestId: CheckoutRequestID },
+        data: {
+          paymentStatus: 'Failed',
+          failureReason: ResultDesc
+        }
       });
 
       if (req.io) {
