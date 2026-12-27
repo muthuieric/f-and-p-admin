@@ -1,320 +1,112 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { useApiClient } from "@/lib/api";
-import { DashboardStats } from "@/types";
-import { 
-  Package, Truck, UserCheck, AlertTriangle, CheckCircle2, Hourglass, Activity, 
-  MapPin, AlertCircle, Calendar, ChevronRight, ArrowUpRight, Clock
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Package } from "lucide-react";
+import Link from "next/link";
+import { EmptyState, ErrorState, PageHeader, Skeleton, StatusBadge } from "@/components/common/states";
+import { useUrlParams } from "@/hooks/use-list";
+import { useApi } from "@/lib/api";
+import { formatAgo } from "@/lib/format";
+import { useRealtime } from "@/lib/realtime";
+import { cn } from "@/lib/utils";
+import type { DashboardStats } from "@/types";
 
-// 1. Skeleton Loader
-function StatCardSkeleton() {
+const RANGES = [["today", "Today"], ["week", "7 days"], ["month", "Month"], ["", "All time"]] as const;
+
+function Stat({ label, value, note, href, urgent }: { label: string; value: number; note: string; href: string; urgent?: boolean }) {
   return (
-    <Card className="border border-slate-100 shadow-sm">
-      <CardHeader className="flex flex-row items-center justify-between pb-2">
-        <div className="h-4 w-24 bg-slate-100 rounded animate-pulse" />
-        <div className="h-8 w-8 bg-slate-100 rounded-lg animate-pulse" />
-      </CardHeader>
-      <CardContent>
-        <div className="h-8 w-16 bg-slate-100 rounded mb-2 animate-pulse" />
-        <div className="h-3 w-32 bg-slate-100 rounded animate-pulse" />
-      </CardContent>
-    </Card>
+    <Link href={href} className={cn("rounded-lg border bg-white p-4 hover:border-blue-700", urgent ? "border-red-700" : "border-slate-300")}>
+      <p className="text-sm font-medium text-slate-700">{label}</p>
+      <p className={cn("mt-1 text-3xl font-bold tabular-nums", urgent ? "text-red-800" : "text-slate-950")}>{value.toLocaleString("en-KE")}</p>
+      <p className="mt-1 text-xs text-slate-600">{note}</p>
+    </Link>
   );
 }
 
-// 2. Enhanced Stat Card
-function StatCard({ 
-  title, value, icon: Icon, description, trend, color = "blue"
-}: { 
-  title: string, value: number, icon: React.ElementType, description: string, trend?: string, color?: "blue" | "green" | "orange" | "red" | "purple"
-}) {
-  
-  const styles = {
-    blue: { bg: "bg-blue-50", text: "text-blue-600", ring: "ring-blue-100" },
-    green: { bg: "bg-emerald-50", text: "text-emerald-600", ring: "ring-emerald-100" },
-    orange: { bg: "bg-orange-50", text: "text-orange-600", ring: "ring-orange-100" },
-    red: { bg: "bg-rose-50", text: "text-rose-600", ring: "ring-rose-100" },
-    purple: { bg: "bg-violet-50", text: "text-violet-600", ring: "ring-violet-100" },
-  };
-
-  const style = styles[color];
-
+function Capacity({ label, part, total }: { label: string; part: number; total: number }) {
   return (
-    <Card className="border border-slate-200/60 shadow-sm hover:shadow-md transition-all duration-300 group bg-white">
-      <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-        <CardTitle className="text-sm font-medium text-slate-600">{title}</CardTitle>
-        <div className={`p-2 rounded-xl ${style.bg} ${style.text} ring-1 ${style.ring} transition-colors`}>
-          <Icon className="h-4 w-4" />
-        </div>
-      </CardHeader>
-      <CardContent>
-        <div className="flex items-baseline space-x-2">
-          <span className="text-2xl font-bold text-slate-900">{value.toLocaleString()}</span>
-          {trend && (
-            <span className="text-xs font-medium text-emerald-600 flex items-center bg-emerald-50 px-1.5 py-0.5 rounded-full">
-              <ArrowUpRight className="h-3 w-3 mr-0.5" /> {trend}
-            </span>
-          )}
-        </div>
-        <p className="text-xs text-slate-500 mt-1 font-medium">{description}</p>
-      </CardContent>
-    </Card>
-  );
-}
-
-const getStatusBadge = (status: string) => {
-  const styles: Record<string, string> = {
-    'Delivered': 'bg-emerald-100 text-emerald-700 border-emerald-200',
-    'In Transit': 'bg-blue-100 text-blue-700 border-blue-200',
-    'Pending': 'bg-amber-100 text-amber-700 border-amber-200',
-    'Delayed': 'bg-rose-100 text-rose-700 border-rose-200',
-  };
-  return styles[status] || 'bg-slate-100 text-slate-700 border-slate-200';
-};
-
-export default function DashboardPage() {
-  const api = useApiClient();
-  const [stats, setStats] = useState<DashboardStats | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [timeRange, setTimeRange] = useState<"all" | "today" | "week" | "month">("all");
-  const [currentDate, setCurrentDate] = useState("");
-
-  useEffect(() => {
-    setCurrentDate(new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }));
-  }, []);
-
-  const fetchStats = async () => {
-    if (!stats) setIsLoading(true);
-    try {
-      const data = await api.get<DashboardStats>(`/dashboard/stats?range=${timeRange}`);
-      setStats(data);
-      setError(null);
-    } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => { fetchStats(); }, [timeRange]);
-
-  useEffect(() => {
-    const interval = setInterval(fetchStats, 30000);
-    return () => clearInterval(interval);
-  }, [timeRange]);
-
-  const timeFilters = [
-    { label: "Today", value: "today" },
-    { label: "Week", value: "week" },
-    { label: "Month", value: "month" },
-    { label: "All", value: "all" },
-  ];
-
-  return (
-    <div className="min-h-screen bg-slate-50/50 p-4 sm:p-6 lg:p-8 space-y-8">
-      
-      {/* HEADER SECTION */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-        <div>
-          <h2 className="text-3xl font-bold tracking-tight text-slate-900">Dashboard</h2>
-          <div className="flex items-center gap-2 text-slate-500 mt-1 text-sm">
-            <Calendar className="h-4 w-4" />
-            <span>{currentDate}</span>
-          </div>
-        </div>
-
-        {/* Responsive Segmented Control Filter */}
-        <div className="overflow-x-auto pb-1 -mx-1 px-1">
-          <div className="bg-white p-1 rounded-xl border border-slate-200 shadow-sm inline-flex whitespace-nowrap">
-            {timeFilters.map((filter) => (
-              <button
-                key={filter.value}
-                onClick={() => { setStats(null); setTimeRange(filter.value as any); }}
-                className={`px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200 ${
-                  timeRange === filter.value
-                    ? "bg-slate-900 text-white shadow-md"
-                    : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
-                }`}
-              >
-                {filter.label}
-              </button>
-            ))}
-          </div>
-        </div>
+    <div>
+      <div className="flex justify-between text-sm">
+        <span className="text-slate-700">{label}</span>
+        <span className="font-semibold tabular-nums">{part} of {total}</span>
       </div>
-
-      {/* ERROR STATE */}
-      {error && (
-        <div className="bg-rose-50 border border-rose-100 text-rose-600 px-4 py-3 rounded-xl flex items-center gap-2 text-sm font-medium animate-in fade-in slide-in-from-top-2">
-          <AlertCircle className="h-5 w-5" />
-          Connection Error: {error}. Retrying automatically...
-        </div>
-      )}
-
-      {/* MAIN STATS GRID */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        {isLoading && !stats ? (
-          Array(4).fill(0).map((_, i) => <StatCardSkeleton key={i} />)
-        ) : (
-          <>
-            <StatCard
-              title="Total Shipments"
-              value={stats?.totalShipments ?? 0}
-              icon={Package}
-              description="Processed in this period"
-              color="blue"
-            />
-            <StatCard
-              title="Delivered"
-              value={stats?.deliveredCount ?? 0}
-              icon={CheckCircle2}
-              description="Successfully completed"
-              trend={stats?.totalShipments ? `${Math.round(((stats.deliveredCount || 0) / stats.totalShipments) * 100)}% rate` : undefined}
-              color="green"
-            />
-            <StatCard
-              title="In Transit"
-              value={stats?.inTransitCount ?? 0}
-              icon={Truck}
-              description="Currently on road"
-              color="orange"
-            />
-            <StatCard
-              title="Delayed"
-              value={stats?.delayedCount ?? 0}
-              icon={AlertTriangle}
-              description="Requires attention"
-              color="red"
-            />
-          </>
-        )}
-      </div>
-
-      {/* SECONDARY CONTENT GRID */}
-      <div className="grid gap-6 lg:grid-cols-3">
-        
-        {/* Left Column: Recent Activity (Takes up 2/3 width) */}
-        <Card className="lg:col-span-2 border-0 shadow-lg shadow-slate-200/50 bg-white overflow-hidden flex flex-col">
-          <CardHeader className="border-b border-slate-100 bg-white/50 backdrop-blur-sm sticky top-0 z-10 shrink-0">
-            <div className="flex items-center justify-between">
-              <div className="space-y-1">
-                <CardTitle className="text-lg font-bold text-slate-900">Recent Activity</CardTitle>
-                <p className="text-sm text-slate-500">Real-time delivery feed</p>
-              </div>
-            </div>
-          </CardHeader>
-          
-          {/* VERTICAL SCROLLABLE CONTENT - Height adjusted to show ~5 items */}
-          <CardContent className="p-0 overflow-y-auto max-h-[350px] scrollbar-thin scrollbar-thumb-slate-200">
-            {isLoading && !stats ? (
-              <div className="p-8 space-y-4">
-                {Array(5).fill(0).map((_, i) => (
-                  <div key={i} className="flex items-center gap-4 animate-pulse">
-                    <div className="h-10 w-10 bg-slate-100 rounded-full" />
-                    <div className="space-y-2 flex-1">
-                      <div className="h-4 w-1/3 bg-slate-100 rounded" />
-                      <div className="h-3 w-1/4 bg-slate-100 rounded" />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : stats?.recentShipments.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-12 text-center">
-                <div className="h-12 w-12 bg-slate-100 rounded-full flex items-center justify-center mb-3">
-                  <Package className="h-6 w-6 text-slate-400" />
-                </div>
-                <p className="text-slate-900 font-medium">No recent activity</p>
-                <p className="text-sm text-slate-500">New deliveries will appear here</p>
-              </div>
-            ) : (
-              <div className="divide-y divide-slate-50">
-                {stats?.recentShipments.map((shipment) => (
-                  <div key={shipment.id} className="flex items-center justify-between p-4 hover:bg-slate-50 transition-colors group">
-                    <div className="flex items-center gap-4">
-                      <div className="h-10 w-10 rounded-full bg-blue-50 flex items-center justify-center text-blue-600 group-hover:bg-blue-600 group-hover:text-white transition-all duration-300 shadow-sm">
-                        <Package className="h-5 w-5" />
-                      </div>
-                      <div>
-                        <p className="font-semibold text-sm text-slate-900 font-mono">{shipment.trackingNumber}</p>
-                        <div className="flex items-center gap-1 text-xs text-slate-500 mt-0.5">
-                          <MapPin className="h-3 w-3" /> 
-                          <span className="truncate max-w-[150px] sm:max-w-[200px]">{shipment.destination}</span>
-                        </div>
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <span className={`px-2.5 py-1 rounded-full text-xs font-medium border ${getStatusBadge(shipment.status)}`}>
-                        {shipment.status}
-                      </span>
-                      <div className="flex items-center justify-end gap-1 mt-1.5 text-[10px] text-slate-400 font-medium uppercase tracking-wide">
-                        <Clock className="h-3 w-3" />
-                        {new Date(shipment.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Right Column: Operational Summary */}
-        <div className="space-y-6">
-          <Card className="border border-slate-200/60 shadow-sm">
-            <CardHeader>
-              <CardTitle className="text-sm font-medium text-slate-500">Operations Overview</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-sm">
-                  <span className="flex items-center gap-2 font-medium text-slate-700">
-                    <UserCheck className="h-4 w-4 text-slate-400" /> Active Drivers
-                  </span>
-                  <span className="font-bold text-slate-900">{stats?.activeDrivers || 0}</span>
-                </div>
-                <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
-                  <div className="h-full bg-violet-500 rounded-full w-[65%]" /> 
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-sm">
-                  <span className="flex items-center gap-2 font-medium text-slate-700">
-                    <Truck className="h-4 w-4 text-slate-400" /> Fleet Ready
-                  </span>
-                  <span className="font-bold text-slate-900">{stats?.operationalVehicles || 0}</span>
-                </div>
-                 <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
-                  <div className="h-full bg-blue-500 rounded-full w-[80%]" /> 
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-sm">
-                  <span className="flex items-center gap-2 font-medium text-slate-700">
-                    <Hourglass className="h-4 w-4 text-slate-400" /> Pending Pickups
-                  </span>
-                  <span className="font-bold text-amber-600">{stats?.pendingCount || 0}</span>
-                </div>
-                 <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
-                  <div 
-                    className="h-full bg-amber-500 rounded-full transition-all duration-500" 
-                    style={{ width: `${Math.min((stats?.pendingCount || 0) * 5, 100)}%` }} 
-                  /> 
-                </div>
-              </div>
-
-            </CardContent>
-          </Card>
-        </div>
-
+      <div aria-hidden className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-200">
+        <div className="h-full bg-blue-700" style={{ width: `${total ? (part / total) * 100 : 0}%` }} />
       </div>
     </div>
+  );
+}
+
+export default function DashboardPage() {
+  const url = useUrlParams();
+  const range = url.get("range");
+  const { data, error, mutate } = useApi<DashboardStats>(`/dashboard/stats?range=${range || "all"}`, { refreshInterval: 60_000, keepPreviousData: true });
+  useRealtime({ shipment_update: () => void mutate(), payment_update: () => void mutate() });
+
+  const query = range ? `&range=${range}` : "";
+  return (
+    <>
+      <PageHeader title="Dashboard">
+        <div role="group" aria-label="Period" className="flex rounded-md border border-slate-300 bg-white p-0.5">
+          {RANGES.map(([value, label]) => (
+            <button
+              key={label}
+              type="button"
+              aria-pressed={range === value}
+              onClick={() => url.set({ range: value })}
+              className={cn("rounded px-3 py-1.5 text-sm font-medium", range === value ? "bg-slate-950 text-white" : "text-slate-700 hover:bg-slate-100")}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </PageHeader>
+
+      {!data && error ? (
+        <ErrorState error={error} onRetry={() => void mutate()} />
+      ) : !data ? (
+        <div role="status" aria-label="Loading dashboard" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-28" />)}
+          <Skeleton className="h-80 sm:col-span-2 xl:col-span-4" />
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {error && <p role="status" className="rounded-md border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-950">Showing the last loaded numbers. {error.message}</p>}
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <Stat label="Waiting for a driver" value={data.unassignedCount} note="Pending and unassigned, all time" href="/shipments?status=Pending&driverId=unassigned" urgent={data.unassignedCount > 0} />
+            <Stat label="In transit" value={data.inTransitCount} note={`${data.pendingCount} pending pickup`} href={`/shipments?status=In+Transit${query}`} />
+            <Stat label="Delivered" value={data.deliveredCount} note={data.totalShipments ? `${Math.round((data.deliveredCount / data.totalShipments) * 100)}% of ${data.totalShipments} shipments` : "No shipments in this period"} href={`/shipments?status=Delivered${query}`} />
+            <Stat label="Failed" value={data.failedCount} note="Need a decision" href={`/shipments?status=Failed${query}`} urgent={data.failedCount > 0} />
+          </div>
+          <div className="grid items-start gap-4 lg:grid-cols-3">
+            <section className="overflow-hidden rounded-lg border border-slate-300 bg-white lg:col-span-2">
+              <h2 className="border-b border-slate-200 px-4 py-3 font-semibold">Latest activity</h2>
+              {data.recentShipments.length === 0 ? (
+                <EmptyState icon={Package} title="No activity yet">Shipments appear here as they move.</EmptyState>
+              ) : (
+                <ul className="divide-y divide-slate-200">
+                  {data.recentShipments.map((s) => (
+                    <li key={s.id}>
+                      <Link href={`/shipments?open=${s.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/60 focus-visible:-outline-offset-2">
+                        <span className="min-w-0 flex-1">
+                          <span className="block font-mono text-sm font-bold">{s.trackingNumber}</span>
+                          <span className="block truncate text-sm text-slate-700">{s.destination}</span>
+                        </span>
+                        <StatusBadge status={s.status} />
+                        <span className="hidden w-24 text-right text-xs text-slate-600 sm:block">{formatAgo(s.updatedAt)}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+            <section className="space-y-4 rounded-lg border border-slate-300 bg-white p-4">
+              <h2 className="font-semibold">Capacity</h2>
+              <Capacity label="Drivers active" part={data.activeDrivers} total={data.totalDrivers} />
+              <Capacity label="Vehicles operational" part={data.operationalVehicles} total={data.totalVehicles} />
+            </section>
+          </div>
+        </div>
+      )}
+    </>
   );
 }

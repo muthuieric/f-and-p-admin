@@ -1,120 +1,84 @@
 "use client";
 
-import { ReactNode } from "react";
-import { Search, Filter, X, Calendar } from "lucide-react";
+import { Search, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import type { ListState } from "@/hooks/use-list";
 
-interface FilterOption {
+export interface Filter {
+  name: string;
   label: string;
-  value: string;
+  options: { value: string; label: string }[];
 }
 
-interface FilterBarProps {
-  onSearchChange: (value: string) => void;
-  searchValue: string;
-  searchPlaceholder?: string;
-  onStatusChange?: (value: string) => void;
-  statusValue?: string;
-  statusOptions?: FilterOption[];
-  onDateRangeChange?: (value: string) => void;
-  dateRangeValue?: string;
-  enableDateFilter?: boolean;
-  onReset: () => void;
-  children?: ReactNode;
-  resultCount: number;
-}
+export const toOptions = (values: readonly string[]) => values.map((value) => ({ value, label: value }));
 
-export function FilterBar({
-  onSearchChange,
-  searchValue,
-  searchPlaceholder = "Search...",
-  onStatusChange,
-  statusValue,
-  statusOptions = [],
-  onDateRangeChange,
-  dateRangeValue,
-  enableDateFilter = false,
-  onReset,
-  children,
-  resultCount
-}: FilterBarProps) {
-  
-  const hasActiveFilters = searchValue || 
-    (statusValue && statusValue !== 'all') || 
-    (dateRangeValue && dateRangeValue !== 'all');
+export function FilterBar<T>({ list, searchLabel, filters = [] }: { list: ListState<T>; searchLabel?: string; filters?: Filter[] }) {
+  const applied = list.values.q ?? "";
+  const [text, setText] = useState(applied);
+  const sent = useRef(applied);
+
+  // Follow changes made elsewhere: Clear, the back button, a shared link
+  useEffect(() => {
+    if (applied !== sent.current) {
+      sent.current = applied;
+      setText(applied);
+    }
+  }, [applied]);
+
+  const { setFilter } = list;
+  useEffect(() => {
+    const value = text.trim();
+    if (value === sent.current) return;
+    const timer = setTimeout(() => {
+      sent.current = value;
+      setFilter("q", value);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [text, setFilter]);
 
   return (
-    <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm mb-6 space-y-4">
-      <div className="flex flex-col lg:flex-row lg:items-center gap-4">
-        {/* Search Input */}
-        <div className="relative flex-1 min-w-[200px]">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+    <div className="flex flex-col gap-2 border-b border-slate-200 p-3 sm:flex-row sm:flex-wrap sm:items-center">
+      {searchLabel && (
+        <div className="relative min-w-56 flex-1">
+          <Search aria-hidden className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-500" />
           <Input
-            placeholder={searchPlaceholder}
-            value={searchValue}
-            onChange={(e) => onSearchChange(e.target.value)}
-            className="pl-9 bg-slate-50 border-slate-200 focus:bg-white transition-all h-10"
+            data-search
+            type="search"
+            aria-label={searchLabel}
+            placeholder={searchLabel}
+            value={text}
+            maxLength={100}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => e.key === "Escape" && e.currentTarget.blur()}
+            className="h-10 bg-white pl-9"
           />
         </div>
-
-        <div className="flex flex-col sm:flex-row gap-2 w-full lg:w-auto">
-          {/* Status Select */}
-          {onStatusChange && statusOptions.length > 0 && (
-            <Select value={statusValue} onValueChange={onStatusChange}>
-              <SelectTrigger className="w-full sm:w-[160px] h-10 bg-slate-50 border-slate-200">
-                <Filter className="mr-2 h-4 w-4 text-slate-500" />
-                <SelectValue placeholder="Status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Statuses</SelectItem>
-                {statusOptions.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-
-          {/* Date Select */}
-          {enableDateFilter && onDateRangeChange && (
-            <Select value={dateRangeValue} onValueChange={onDateRangeChange}>
-              <SelectTrigger className="w-full sm:w-[160px] h-10 bg-slate-50 border-slate-200">
-                <Calendar className="mr-2 h-4 w-4 text-slate-500" />
-                <SelectValue placeholder="Date" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Time</SelectItem>
-                <SelectItem value="today">Today</SelectItem>
-                <SelectItem value="week">This Week</SelectItem>
-                <SelectItem value="month">This Month</SelectItem>
-              </SelectContent>
-            </Select>
-          )}
-
-          {/* Custom Children (Like Driver Select) */}
-          {children}
-
-          {/* Clear Filters Button */}
-          {hasActiveFilters && (
-            <Button 
-              variant="ghost" 
-              onClick={onReset}
-              className="h-10 text-slate-500 hover:text-red-600 hover:bg-red-50 px-3"
-            >
-              <X className="h-4 w-4 sm:mr-2" />
-              <span className="hidden sm:inline">Clear</span>
-            </Button>
-          )}
-        </div>
-      </div>
-      <div className="text-xs text-slate-500 font-medium px-1">
-        Showing {resultCount} results
-      </div>
+      )}
+      {filters.map((f) => (
+        <Select key={f.name} value={list.values[f.name] || "all"} onValueChange={(v) => setFilter(f.name, v)}>
+          <SelectTrigger aria-label={f.label} className="h-10! w-full bg-white sm:w-44">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">{f.label}: all</SelectItem>
+            {f.options.map((o) => (
+              <SelectItem key={o.value} value={o.value}>
+                {o.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      ))}
+      {list.isFiltered && (
+        <Button variant="ghost" className="h-10" onClick={list.reset}>
+          <X aria-hidden /> Clear
+        </Button>
+      )}
     </div>
   );
 }
+
+export const focusSearch = () => document.querySelector<HTMLInputElement>("[data-search]")?.focus();

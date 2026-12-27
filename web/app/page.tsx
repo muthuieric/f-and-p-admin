@@ -14,7 +14,7 @@ export default function PublicHomePage() {
       {/* --- HERO SECTION --- */}
       <section className="relative bg-slate-900 text-white py-16 sm:py-20 md:py-24 overflow-hidden">
         <div className="absolute top-0 left-0 w-full h-full overflow-hidden z-0 opacity-20">
-          <div className="absolute -top-24 -right-24 w-64 sm:w-80 md:w-96 h-64 sm:h-80 md:h-96 bg-blue-600 rounded-full blur-3xl"></div>
+          <div className="absolute -top-24 -right-24 w-64 sm:w-80 md:w-96 h-64 sm:h-80 md:h-96 bg-blue-700 rounded-full blur-3xl"></div>
           <div className="absolute bottom-0 left-0 w-48 sm:w-60 md:w-72 h-48 sm:h-60 md:h-72 bg-purple-600 rounded-full blur-3xl"></div>
         </div>
 
@@ -31,13 +31,13 @@ export default function PublicHomePage() {
             The Heart of <span className="text-blue-400">Secure Deliveries</span>
           </h1>
           <p className="text-base sm:text-lg md:text-xl text-slate-300 mb-8 sm:mb-10 max-w-2xl mx-auto leading-relaxed px-4">
-            We bridge the gap between Nairobi's online sellers and buyers. 
+            We bridge the gap between Nairobi&apos;s online sellers and buyers. 
             Say goodbye to lost shipments and fraud with our premium, digitalized delivery network.
           </p>
 
           <div className="flex flex-col sm:flex-row justify-center gap-3 sm:gap-4 px-4">
             <Link href="/track" className="w-full sm:w-auto">
-              <Button size="lg" className="w-full sm:w-auto text-base sm:text-lg px-6 sm:px-8 py-6 bg-blue-600 hover:bg-blue-700">
+              <Button size="lg" className="w-full sm:w-auto text-base sm:text-lg px-6 sm:px-8 py-6 bg-blue-700 hover:bg-blue-800">
                 <Search className="mr-2 h-5 w-5" />
                 Track A Package
               </Button>
@@ -65,11 +65,11 @@ export default function PublicHomePage() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
             <Card className="border-none shadow-md">
               <CardContent className="pt-6 text-center px-6 pb-8">
-                <div className="inline-flex p-3 rounded-lg bg-blue-100 text-blue-600 mb-4">
+                <div className="inline-flex p-3 rounded-lg bg-blue-100 text-blue-700 mb-4">
                   <ShieldCheck className="h-8 w-8" />
                 </div>
                 <h3 className="text-xl font-bold mb-2">100% Secure</h3>
-                <p className="text-slate-500">From pickup to the final "OK" scan, your goods are tracked, insured, and handled by vetted professionals.</p>
+                <p className="text-slate-500">From pickup to the final &ldquo;OK&rdquo; scan, your goods are tracked, insured, and handled by vetted professionals.</p>
               </CardContent>
             </Card>
 
@@ -110,7 +110,7 @@ export default function PublicHomePage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-8">
               {[
-                { step: 1, code: "PU", title: "Pickup", desc: "Collection scan from shop owner", color: "bg-blue-600" },
+                { step: 1, code: "PU", title: "Pickup", desc: "Collection scan from shop owner", color: "bg-blue-700" },
                 { step: 2, code: "WS", title: "Warehouse", desc: "Sorted at our central facility", color: "bg-indigo-600" },
                 { step: 3, code: "LV", title: "Load Vehicle", desc: "Out for final delivery", color: "bg-purple-600" },
                 { step: 4, code: "OK", title: "Delivered", desc: "Handover with digital signature", color: "bg-green-600" },
@@ -147,7 +147,7 @@ export default function PublicHomePage() {
                   <div className="flex text-yellow-400 mb-4">
                     {[...Array(5)].map((_, i) => <Star key={i} className="h-4 w-4 fill-current" />)}
                   </div>
-                  <p className="text-slate-700 italic mb-4">"{t.quote}"</p>
+                  <p className="text-slate-700 italic mb-4">&ldquo;{t.quote}&rdquo;</p>
                   <div>
                     <p className="font-bold text-slate-900">{t.name}</p>
                     <p className="text-xs text-slate-500 uppercase font-semibold">{t.role}</p>
@@ -177,7 +177,7 @@ export default function PublicHomePage() {
               <details key={i} className="group border border-slate-200 rounded-lg open:bg-slate-50">
                 <summary className="flex items-center justify-between p-4 cursor-pointer font-medium text-slate-900">
                   <span className="flex items-center gap-3">
-                    <HelpCircle className="h-5 w-5 text-blue-600" />
+                    <HelpCircle className="h-5 w-5 text-blue-700" />
                     {faq.q}
                   </span>
                   <span className="transition-transform group-open:rotate-180">▼</span>
@@ -245,14 +245,14 @@ export default function PublicHomePage() {
       </section>
 
       {/* --- CTA SECTION --- */}
-      <section className="py-20 bg-blue-600 text-white text-center">
+      <section className="py-20 bg-blue-700 text-white text-center">
         <div className="container mx-auto px-4">
           <h2 className="text-3xl md:text-4xl font-bold mb-6">Ready to streamline your logistics?</h2>
           <p className="text-blue-100 text-lg mb-8 max-w-2xl mx-auto">
             Create an account today and start shipping with confidence. No hidden fees, just reliable service.
           </p>
           <Link href="/sign-up">
-            <Button size="lg" className="bg-white text-blue-600 hover:bg-blue-50 text-lg px-10 py-6 font-bold shadow-lg">
+            <Button size="lg" className="bg-white text-blue-700 hover:bg-blue-50 text-lg px-10 py-6 font-bold shadow-lg">
               Get Started Now
             </Button>
           </Link>

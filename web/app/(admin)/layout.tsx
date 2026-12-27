@@ -1,13 +1,16 @@
+import { Suspense, type ReactNode } from "react";
 import { Sidebar } from "@/components/layout/Sidebar";
 
-export default function AdminLayout({ children }: { children: React.ReactNode }) {
+export default function AdminLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="flex h-screen bg-slate-50">
+    <div className="flex h-dvh bg-slate-100">
+      <a href="#content" className="sr-only z-50 rounded bg-white px-4 py-2 font-medium focus:not-sr-only focus:fixed focus:left-4 focus:top-4">
+        Skip to content
+      </a>
       <Sidebar />
-      <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 mt-16 lg:mt-0">
-          {children}
-        </div>
+      <main id="content" className="min-w-0 flex-1 overflow-y-auto p-4 pt-18 lg:p-6">
+        {/* List pages read their filters from the URL, which Next requires a boundary for */}
+        <Suspense>{children}</Suspense>
       </main>
     </div>
   );

@@ -6,7 +6,7 @@ export type Roles = "admin" | "driver";
 
 declare global {
   interface CustomJwtSessionClaims {
-    metadata: {
+    metadata?: {
       role?: Roles | null;
     };
   }

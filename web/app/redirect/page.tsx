@@ -11,7 +11,7 @@ export default function RedirectPage() {
 
   useEffect(() => {
     if (sessionClaims) {
-      const role = sessionClaims.metadata.role;
+      const role = sessionClaims.metadata?.role;
       if (role === "admin") router.replace("/dashboard");
       else if (role === "driver") router.replace("/"); 
       else router.replace("/portal");
@@ -20,7 +20,7 @@ export default function RedirectPage() {
 
   return (
     <div className="flex flex-col items-center justify-center min-h-screen">
-      <Loader2 className="h-12 w-12 animate-spin text-blue-600" />
+      <Loader2 className="h-12 w-12 animate-spin text-blue-700" />
       <p className="mt-4 text-lg text-slate-600">Redirecting you...</p>
     </div>
   );

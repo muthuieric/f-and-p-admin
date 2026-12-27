@@ -1,193 +1,96 @@
 "use client";
 
-import { useState, useMemo } from "react";
-import { Shield, Mail, UserCircle, Search } from "lucide-react";
-import { FilterBar } from "@/components/common/FilterBar";
+import { ChevronLeft, ChevronRight, Users } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useState, useTransition, type FormEvent } from "react";
+import { toast } from "sonner";
+import { setRole } from "@/app/(admin)/user-management/actions";
+import { ConfirmDialog } from "@/components/common/form";
+import { focusSearch } from "@/components/common/FilterBar";
+import { EmptyState, PageHeader } from "@/components/common/states";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { setRole, removeRole } from "@/app/(admin)/user-management/actions";
-import { Role } from "@/types";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useShortcuts } from "@/hooks/use-shortcuts";
+import type { Role } from "@/types";
 
-type UserData = {
+interface UserRow {
   id: string;
-  firstName: string | null;
-  lastName: string | null;
+  name: string;
   email: string;
-  role: string;
-};
+  role: Role;
+}
+const LABELS: Record<Role, string> = { admin: "Admin", driver: "Driver", customer: "Customer" };
 
-export default function UserManagementClient({ users }: { users: UserData[] }) {
-  const [search, setSearch] = useState("");
-  const [roleFilter, setRoleFilter] = useState("all");
+interface Props {
+  users: UserRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  query: string;
+  currentUserId: string | null;
+}
 
-  // Reusable Filtering Logic
-  const filteredUsers = useMemo(() => {
-    return users.filter((user) => {
-      const searchLower = search.toLowerCase();
-      const isSearching = searchLower.length > 0;
+export default function UserManagementClient({ users, total, page, pageSize, query, currentUserId }: Props) {
+  const router = useRouter();
+  const [text, setText] = useState(query);
+  const [change, setChange] = useState<{ user: UserRow; role: Role } | null>(null);
+  const [pending, startTransition] = useTransition();
+  useShortcuts({ "/": focusSearch });
 
-      // 1. Check if Search Matches Name or Email
-      const matchesSearch = 
-        (user.firstName + " " + user.lastName).toLowerCase().includes(searchLower) ||
-        user.email.toLowerCase().includes(searchLower);
-      
-      // 2. Check Role Logic
-      let matchesRole = false;
-
-      if (roleFilter === "all") {
-        // --- CUSTOM LOGIC HERE ---
-        if (isSearching) {
-          // If user IS searching, search across EVERYONE (Admin + Driver + Customer)
-          matchesRole = true; 
-        } else {
-          // If user is NOT searching, HIDE Customers (Show only Admin + Driver)
-          matchesRole = user.role !== "Customer"; 
-        }
-      } else {
-        // If a specific filter is selected (e.g., explicitly clicking "Customer"), show that role
-        matchesRole = (roleFilter === "customer" ? user.role === "Customer" : user.role.toLowerCase() === roleFilter);
-      }
-
-      return matchesSearch && matchesRole;
-    });
-  }, [users, search, roleFilter]);
-
-  const getRoleBadgeColor = (role: string) => {
-    switch (role.toLowerCase()) {
-      case "admin": return "bg-blue-100 text-blue-700 border-blue-200";
-      case "driver": return "bg-green-100 text-green-700 border-green-200";
-      case "customer": return "bg-purple-100 text-purple-700 border-purple-200";
-      default: return "bg-gray-100 text-gray-700 border-gray-200";
-    }
+  const go = (q: string, p: number) =>
+    startTransition(() => router.replace(`/user-management?${new URLSearchParams({ ...(q && { q }), ...(p > 1 && { page: String(p) }) })}`));
+  const search = (e: FormEvent) => {
+    e.preventDefault();
+    go(text.trim(), 1);
   };
+  const apply = ({ user, role }: { user: UserRow; role: Role }) => {
+    setChange(null);
+    startTransition(async () => {
+      const { error } = await setRole(user.id, role);
+      if (error) toast.error(`${user.name}'s role was not changed`, { description: error });
+      else toast.success(`${user.name} is now ${LABELS[role].toLowerCase()}`);
+    });
+  };
+  const last = Math.max(1, Math.ceil(total / pageSize));
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center gap-4 mb-6">
-        <div className="p-3 bg-blue-600 rounded-xl shadow-lg">
-          <Shield className="h-6 w-6 text-white" />
-        </div>
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">User Management</h1>
-          <p className="text-sm text-slate-500">
-            {/* Update count display to be helpful */}
-            {roleFilter === "all" && search === "" 
-              ? `${filteredUsers.length} staff members (Search to see customers)` 
-              : `${filteredUsers.length} users found`
-            }
-          </p>
-        </div>
-      </div>
-
-      {/* REUSABLE FILTER BAR */}
-      <FilterBar 
-        searchValue={search}
-        onSearchChange={setSearch}
-        searchPlaceholder="Search users..."
-        statusValue={roleFilter}
-        onStatusChange={setRoleFilter}
-        statusOptions={[
-          { label: "Admin", value: "admin" },
-          { label: "Driver", value: "driver" },
-          { label: "Customer", value: "customer" },
-        ]}
-        resultCount={filteredUsers.length}
-        onReset={() => { setSearch(""); setRoleFilter("all"); }}
-      />
-
-      {/* Content */}
-      {filteredUsers.length === 0 ? (
-         <Card className="border-dashed border-2 shadow-none bg-slate-50/50 p-12 flex flex-col items-center text-center">
-           <div className="w-12 h-12 bg-slate-200 rounded-full flex items-center justify-center mb-4">
-             <Search className="h-6 w-6 text-slate-400" />
-           </div>
-           <h3 className="font-bold text-slate-900">No users found</h3>
-           <p className="text-slate-500 text-sm">Try adjusting your filters.</p>
-         </Card>
-      ) : (
-        <>
-          {/* Mobile View */}
-          <div className="grid gap-4 lg:hidden">
-            {filteredUsers.map((user) => (
-              <Card key={user.id} className="border-0 shadow-sm">
-                <CardContent className="p-5">
-                  <div className="flex justify-between items-start mb-4">
-                    <div className="flex items-center gap-3">
-                      <div className="h-10 w-10 bg-blue-100 rounded-full flex items-center justify-center text-blue-700 font-bold">
-                        {user.firstName?.charAt(0) || "U"}
-                      </div>
-                      <div>
-                        <h3 className="font-bold text-slate-900">{user.firstName} {user.lastName}</h3>
-                        <span className={`text-xs px-2 py-0.5 rounded-full border ${getRoleBadgeColor(user.role)}`}>
-                          {user.role}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="text-sm text-slate-500 mb-4 flex items-center gap-2">
-                    <Mail className="h-4 w-4"/> {user.email}
-                  </div>
-                  <div className="grid grid-cols-2 gap-2 pt-3 border-t">
-                    <form action={setRole}><input type="hidden" name="id" value={user.id}/><input type="hidden" name="role" value="admin"/><Button size="sm" variant="outline" className="w-full">Make Admin</Button></form>
-                    <form action={setRole}><input type="hidden" name="id" value={user.id}/><input type="hidden" name="role" value="driver"/><Button size="sm" variant="outline" className="w-full">Make Driver</Button></form>
-                    <form action={removeRole}><input type="hidden" name="id" value={user.id}/><Button size="sm" variant="outline" className="w-full text-red-600 hover:bg-red-50">Remove Role</Button></form>
-                  </div>
-                </CardContent>
-              </Card>
+    <>
+      <PageHeader title="Users" description="Admins can see and change everything. Drivers can only use the driver app." />
+      <div aria-busy={pending} className="overflow-hidden rounded-lg border border-slate-300 bg-white">
+        <form onSubmit={search} role="search" className="flex gap-2 border-b border-slate-200 p-3">
+          <Input data-search type="search" aria-label="Search users by name or email" placeholder="Search name or email" value={text} onChange={(e) => setText(e.target.value)} className="h-10" />
+          <Button type="submit" variant="outline" className="h-10">Search</Button>
+        </form>
+        {users.length === 0 ? (
+          <EmptyState icon={Users} title="No users found">Try a different name or email address.</EmptyState>
+        ) : (
+          <ul className="divide-y divide-slate-200">
+            {users.map((u) => (
+              <li key={u.id} className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center">
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold">{u.name}{u.id === currentUserId && <span className="font-normal text-slate-600"> (you)</span>}</p>
+                  <p className="truncate text-sm text-slate-700">{u.email}</p>
+                </div>
+                <Select value={u.role} disabled={pending || u.id === currentUserId} onValueChange={(role) => setChange({ user: u, role: role as Role })}>
+                  <SelectTrigger aria-label={`Role for ${u.name}`} className="h-10! w-full sm:w-40"><SelectValue /></SelectTrigger>
+                  <SelectContent>{(Object.keys(LABELS) as Role[]).map((r) => <SelectItem key={r} value={r}>{LABELS[r]}</SelectItem>)}</SelectContent>
+                </Select>
+              </li>
             ))}
+          </ul>
+        )}
+        <nav aria-label="User pages" className="flex items-center justify-between border-t border-slate-200 px-4 py-2.5 text-sm">
+          <span>Page {page} of {last}, {total} users</span>
+          <div className="flex gap-1.5">
+            <Button variant="outline" disabled={page <= 1 || pending} onClick={() => go(query, page - 1)}><ChevronLeft /> Previous</Button>
+            <Button variant="outline" disabled={page >= last || pending} onClick={() => go(query, page + 1)}>Next <ChevronRight /></Button>
           </div>
-
-          {/* Desktop View */}
-          <Card className="hidden lg:block border-0 shadow-xl overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full">
-                <thead className="bg-slate-50 border-b border-slate-200 text-left text-xs font-semibold text-slate-500 uppercase">
-                  <tr>
-                    <th className="px-6 py-4">User</th>
-                    <th className="px-6 py-4">Email</th>
-                    <th className="px-6 py-4">Role</th>
-                    <th className="px-6 py-4 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 bg-white">
-                  {filteredUsers.map((user) => (
-                    <tr key={user.id} className="hover:bg-slate-50 transition-colors">
-                      <td className="px-6 py-4 flex items-center gap-3">
-                        <div className="h-8 w-8 bg-blue-100 rounded-full flex items-center justify-center text-blue-700 font-bold text-xs">
-                          {user.firstName?.charAt(0) || "U"}
-                        </div>
-                        <span className="font-medium text-slate-900">{user.firstName} {user.lastName}</span>
-                      </td>
-                      <td className="px-6 py-4 text-sm text-slate-600">{user.email}</td>
-                      <td className="px-6 py-4">
-                        <span className={`text-xs px-2.5 py-1 rounded-full font-medium border ${getRoleBadgeColor(user.role)}`}>
-                          {user.role}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 flex justify-end gap-2">
-                        <form action={setRole}>
-                          <input type="hidden" name="id" value={user.id} />
-                          <input type="hidden" name="role" value="admin" />
-                          <Button size="sm" variant="ghost" className="h-8 text-xs hover:bg-blue-50 hover:text-blue-600">Admin</Button>
-                        </form>
-                        <form action={setRole}>
-                          <input type="hidden" name="id" value={user.id} />
-                          <input type="hidden" name="role" value="driver" />
-                          <Button size="sm" variant="ghost" className="h-8 text-xs hover:bg-green-50 hover:text-green-600">Driver</Button>
-                        </form>
-                        <form action={removeRole}>
-                          <input type="hidden" name="id" value={user.id} />
-                          <Button size="sm" variant="ghost" className="h-8 text-xs text-red-600 hover:bg-red-50">Reset</Button>
-                        </form>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </Card>
-        </>
-      )}
-    </div>
+        </nav>
+      </div>
+      <ConfirmDialog open={Boolean(change)} onClose={() => setChange(null)} title={`Make ${change?.user.name} ${change ? LABELS[change.role].toLowerCase() : ""}?`} confirmLabel="Change role" onConfirm={() => change && apply(change)}>
+        {change?.role === "admin" ? "They will be able to see all customer data, change any shipment and manage users." : change?.role === "driver" ? "They will be able to use the driver app, and lose any admin access." : "They will lose any admin or driver access."}
+      </ConfirmDialog>
+    </>
   );
 }

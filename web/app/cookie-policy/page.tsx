@@ -28,7 +28,7 @@ export default function CookiePolicy() {
           <h2 className="text-xl font-semibold text-slate-900 mb-3">Managing Cookies</h2>
           <p>
             Most web browsers allow some control of most cookies through the browser settings. 
-            To find out more about cookies, including how to see what cookies have been set, visit <a href="https://www.aboutcookies.org" className="text-blue-600 hover:underline">www.aboutcookies.org</a> or <a href="https://www.allaboutcookies.org" className="text-blue-600 hover:underline">www.allaboutcookies.org</a>.
+            To find out more about cookies, including how to see what cookies have been set, visit <a href="https://www.aboutcookies.org" className="text-blue-700 hover:underline">www.aboutcookies.org</a> or <a href="https://www.allaboutcookies.org" className="text-blue-700 hover:underline">www.allaboutcookies.org</a>.
           </p>
         </section>
       </div>

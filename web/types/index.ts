@@ -1,19 +1,24 @@
-// Common shared types
+export type Role = "admin" | "driver" | "customer";
+export type ShipmentStatus = "Pending" | "Collected" | "Warehouse" | "In Transit" | "Delivered" | "Failed";
+export type PaymentStatus = "Pending" | "Paid" | "Failed";
+export type DriverStatus = "Active" | "On Leave" | "Inactive";
+export type VehicleStatus = "Operational" | "Maintenance" | "Decommissioned";
 
-// Enforce specific roles and statuses for type safety
-export type Role = 'admin' | 'driver' | 'customer';
+export interface PageInfo {
+  total: number;
+  limit: number;
+  hasMore: boolean;
+  nextCursor: string | null;
+  prevCursor: string | null;
+}
+export interface Page<T> {
+  data: T[];
+  pageInfo: PageInfo;
+}
 
-export type ShipmentStatus = 'Pending' | 'Collected' | 'Warehouse' | 'In Transit' | 'Delivered' | 'Failed';
-
-export type PaymentStatus = 'Pending' | 'Paid' | 'Failed';
-
-export interface User {
-  id: string;
-  firstName: string | null;
-  lastName: string | null;
-  email: string;
-  role: Role;
-  clerkId: string;
+export interface LatLng {
+  lat: number;
+  lng: number;
 }
 
 export interface Driver {
@@ -21,65 +26,131 @@ export interface Driver {
   name: string;
   phone: string;
   email: string;
-  status: "Active" | "Inactive" | "On Leave";
-  vehicle?: Vehicle;
-  currentLocation?: { lat: number; lng: number };
+  status: DriverStatus;
+  /** False until the driver signs in to the app for the first time */
+  linked: boolean;
+  vehicle: { id: string; licensePlate: string } | null;
+  lastLocationAt?: string | null;
+}
+export interface DriverOption {
+  id: string;
+  name: string;
+  status: DriverStatus;
 }
 
 export interface Vehicle {
   id: string;
   licensePlate: string;
-  type: string; // e.g., "Van", "Bike"
-  status: "Operational" | "Maintenance";
-  driverId?: string | null; // <--- Added this line to fix the build error
+  type: string;
+  status: VehicleStatus;
+  driverId: string | null;
+  driver: { id: string; name: string } | null;
+}
+
+export interface DeliveryRoute {
+  id: string;
+  name: string;
+  description: string;
 }
 
 export interface Shipment {
   id: string;
   trackingNumber: string;
   status: ShipmentStatus;
-  
-  // Sender
-  sender: string; // Shop Name
+  sender: string;
   senderName?: string | null;
   senderPhone?: string | null;
   senderEmail?: string | null;
   pickupAddress?: string | null;
-
-  // Receiver
+  pickupLat?: number | null;
+  pickupLng?: number | null;
   receiverName: string;
-  receiverPhone: string | null;
+  receiverPhone?: string | null;
   destination: string;
-
-  // Package Details
+  destLat?: number | null;
+  destLng?: number | null;
   packageType?: string | null;
   weight?: string | null;
   specialInstructions?: string | null;
-
-  // --- PAYMENT FIELDS (REQUIRED FOR M-PESA) ---
-  paymentMethod?: 'Prepaid' | 'COD' | string | null; 
-  paymentStatus?: PaymentStatus | string | null; 
+  paymentMethod?: "Prepaid" | "COD" | null;
+  paymentStatus: PaymentStatus;
+  amountDue?: string | null;
+  amountPaid?: string | null;
   mpesaReceipt?: string | null;
-  amountPaid?: string | number | null;
-  
-  // Logistics
   failureReason?: string | null;
   driverId?: string | null;
-  driver?: Driver;
-  
-  // System
+  driver?: { id: string; name: string } | null;
+  acceptedAt?: string | null;
+  arrivedAt?: string | null;
+  deliveredAt?: string | null;
+  podMethod?: "signature" | "otp" | null;
+  signatureUrl?: string | null;
+  /** Shown to the customer and dispatch while in transit; never sent to riders */
+  deliveryCode?: string | null;
   createdAt: string;
   updatedAt: string;
-  signatureUrl?: string | null;
+}
+
+export interface Payment {
+  id: string;
+  shipmentId: string | null;
+  trackingNumber: string;
+  amount: string;
+  amountPaid: string | null;
+  phoneNumber: string | null;
+  status: PaymentStatus | "Mismatch";
+  mpesaReceipt: string | null;
+  resultDesc: string | null;
+  createdAt: string;
+  completedAt: string | null;
+}
+
+export interface AuditEntry {
+  id: string;
+  actorId: string | null;
+  actorRole: string | null;
+  action: string;
+  entityType: string;
+  entityId: string;
+  metadata: Record<string, unknown> | null;
+  correlationId: string | null;
+  createdAt: string;
 }
 
 export interface DashboardStats {
   totalShipments: number;
-  activeDrivers: number;
   pendingCount: number;
-  deliveredCount: number;
   inTransitCount: number;
-  delayedCount: number;
+  deliveredCount: number;
+  failedCount: number;
+  unassignedCount: number;
+  activeDrivers: number;
+  totalDrivers: number;
   operationalVehicles: number;
-  recentShipments: Shipment[];
+  totalVehicles: number;
+  recentShipments: Pick<Shipment, "id" | "trackingNumber" | "destination" | "updatedAt" | "status">[];
+}
+
+export interface RoutePlan {
+  distanceM: number;
+  durationS: number;
+  path: [number, number][];
+  /** True when no road route was available and this is a straight-line guess */
+  estimated: boolean;
+}
+export interface RiderPosition extends LatLng {
+  heading: number | null;
+  recordedAt: string;
+}
+export interface FleetRider extends RiderPosition {
+  id: string;
+  name: string;
+}
+export interface FleetStop extends LatLng {
+  id: string;
+  trackingNumber: string;
+  status: ShipmentStatus;
+  destination: string;
+  driverId: string | null;
+  arrivedAt: string | null;
 }

@@ -1,39 +1,19 @@
 "use server";
 
-import { auth, clerkClient } from "@clerk/nextjs/server";
+import { auth } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
-import { Role } from "@/types";
+import { errorMessage, request } from "@/lib/http";
+import type { Role } from "@/types";
 
-async function checkAdmin() {
-  const { sessionClaims } = await auth();
-  if (sessionClaims?.metadata?.role !== "admin") {
-    throw new Error("Unauthorized");
-  }
-}
-
-export async function setRole(formData: FormData) {
-  await checkAdmin();
-  const client = await clerkClient();
-  const id = formData.get("id") as string;
-  const role = formData.get("role") as Role;
-
+/** Goes through the API, so the driver record, audit log and live connections stay in step. */
+export async function setRole(id: string, role: Role): Promise<{ error?: string }> {
+  const { sessionClaims, getToken } = await auth();
+  if (sessionClaims?.metadata?.role !== "admin") return { error: "Only admins can change roles." };
   try {
-    await client.users.updateUser(id, { publicMetadata: { role } });
-    revalidatePath("/user-management");
-  } catch (e) {
-    throw new Error("Failed to update role");
+    await request("/users/set-role", { method: "POST", body: { id, role }, getToken: () => getToken() });
+  } catch (error) {
+    return { error: errorMessage(error) };
   }
-}
-
-export async function removeRole(formData: FormData) {
-  await checkAdmin();
-  const client = await clerkClient();
-  const id = formData.get("id") as string;
-
-  try {
-    await client.users.updateUser(id, { publicMetadata: { role: null } });
-    revalidatePath("/user-management");
-  } catch (e) {
-    throw new Error("Failed to remove role");
-  }
+  revalidatePath("/user-management");
+  return {};
 }

@@ -1,36 +1,33 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# F&P Courier web
 
-## Getting Started
+Dispatch console for admins, booking portal for customers, and public tracking. Next.js 15, Clerk, Tailwind, SWR, Leaflet.
 
-First, run the development server:
+## Run it
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp .env.example .env.local   # then fill it in
+npm install
+npm run dev                  # http://localhost:3000, with the API on :4000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+`npm run typecheck`, `npm run lint`, `npm test` and `npm run build` must all pass before merging. The build fails on type and lint errors.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Where things are
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Path | What it is |
+|---|---|
+| `middleware.ts` | Which role can open which page, and the content security policy |
+| `lib/http.ts` | Every API call: retries for reads, idempotency keys, safe error messages |
+| `lib/api.ts` | `useApi` (cached reads) and `useApiClient` (writes) |
+| `lib/realtime.ts` | `useRealtime`, live events over one shared socket |
+| `hooks/use-list.ts` | Paginated lists, with filters and position in the URL |
+| `components/common` | Tables, filters, forms, and loading, empty and error states |
+| `components/map` | Maps |
 
-## Learn More
+## Change the map provider
 
-To learn more about Next.js, take a look at the following resources:
+Pages only use `<MapView>`. To switch provider, write a component that accepts `MapViewProps` (`components/map/types.ts`) and make it the default in `components/map/MapProvider.tsx`. Mapbox tiles need no code: set `NEXT_PUBLIC_MAPBOX_TOKEN`. New tile hosts must also be added to `img-src` in `middleware.ts`.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Shortcuts
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+`/` search, `n` new shipment, `?` all shortcuts.

@@ -2,10 +2,10 @@ import { ClerkProvider } from "@clerk/nextjs";
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
-import 'leaflet/dist/leaflet.css';
-import { Navigation } from "@/components/layout/Navigation"; // Correct Import
+import { SiteChrome } from "@/components/layout/SiteChrome";
+import { Providers } from "@/components/Providers";
 
-const inter = Inter({ subsets: ["latin"] });
+const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 
 export const metadata: Metadata = {
   title: "F&P Courier",
@@ -22,10 +22,9 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#2563eb",
+  themeColor: "#1d4ed8",
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
 };
 
 export default function RootLayout({
@@ -37,22 +36,20 @@ export default function RootLayout({
     <ClerkProvider
       appearance={{
         variables: {
-          colorPrimary: '#2563eb',
+          colorPrimary: '#1d4ed8',
           borderRadius: '0.5rem',
         },
         elements: {
-          formButtonPrimary: 'bg-blue-600 hover:bg-blue-700 text-white shadow-none normal-case',
-          footerActionLink: 'text-blue-600 hover:text-blue-700',
+          formButtonPrimary: 'bg-blue-700 hover:bg-blue-800 text-white shadow-none normal-case',
+          footerActionLink: 'text-blue-700 hover:text-blue-800',
         }
       }}
     >
-      <html lang="en">
-        <body className={`${inter.className} antialiased bg-slate-50 text-slate-900`}>
-          <Navigation />
-          {/* Main content with padding for the fixed navbar */}
-          <main className="pt-16 min-h-screen flex flex-col">
-            {children}
-          </main>
+      <html lang="en" className={inter.variable}>
+        <body className="bg-slate-50 font-sans text-slate-900 antialiased">
+          <Providers>
+            <SiteChrome>{children}</SiteChrome>
+          </Providers>
         </body>
       </html>
     </ClerkProvider>

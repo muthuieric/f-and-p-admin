@@ -3,8 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { SignInButton, SignUpButton, SignOutButton, SignedIn, SignedOut, useUser, UserButton } from "@clerk/nextjs";
-import { Menu, X, Package, LayoutDashboard, Store, LogOut } from "lucide-react";
+import { SignInButton, SignUpButton, SignedIn, SignedOut, useUser, UserButton } from "@clerk/nextjs";
+import { Menu, X, Package, LayoutDashboard, Store } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 export const Navigation = () => {
@@ -12,12 +12,6 @@ export const Navigation = () => {
   const pathname = usePathname();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const role = user?.publicMetadata?.role as string | null;
-
-  // NOTE: If you want this Navbar to appear on the Portal, 
-  // you must REMOVE '/portal' from this check.
-  if (pathname.startsWith('/dashboard') || pathname.startsWith('/shipments') || pathname.startsWith('/drivers') || pathname.startsWith('/vehicles') || pathname.startsWith('/user-management') || pathname.startsWith('/live-map')) {
-    return null; 
-  }
 
   const toggleMenu = () => setIsMenuOpen(!isMenuOpen);
   const closeMenu = () => setIsMenuOpen(false);
@@ -28,7 +22,7 @@ export const Navigation = () => {
         <div className="flex justify-between h-full items-center">
           {/* Logo */}
           <Link href="/" onClick={closeMenu} className="flex items-center gap-2 group">
-            <div className="p-1.5 bg-blue-600 rounded-lg group-hover:bg-blue-700 transition-colors">
+            <div className="p-1.5 bg-blue-700 rounded-lg group-hover:bg-blue-700 transition-colors">
               <Package className="h-5 w-5 text-white" />
             </div>
             <span className="text-lg font-bold text-slate-900">F&P Courier</span>
@@ -38,13 +32,13 @@ export const Navigation = () => {
           <div className="hidden md:flex items-center gap-4">
             <Link 
               href="/" 
-              className={`text-sm font-medium transition-colors ${pathname === "/" ? "text-blue-600" : "text-slate-600 hover:text-blue-600"}`}
+              className={`text-sm font-medium transition-colors ${pathname === "/" ? "text-blue-700" : "text-slate-600 hover:text-blue-700"}`}
             >
               Home
             </Link>
             <Link 
               href="/track" 
-              className={`text-sm font-medium transition-colors ${pathname === "/track" ? "text-blue-600" : "text-slate-600 hover:text-blue-600"}`}
+              className={`text-sm font-medium transition-colors ${pathname === "/track" ? "text-blue-700" : "text-slate-600 hover:text-blue-700"}`}
             >
               Track
             </Link>
@@ -52,10 +46,10 @@ export const Navigation = () => {
             <SignedOut>
               <div className="flex items-center gap-2">
                 <SignInButton mode="modal">
-                  <Button variant="ghost" className="text-slate-700 hover:text-blue-600">Sign In</Button>
+                  <Button variant="ghost" className="text-slate-700 hover:text-blue-700">Sign In</Button>
                 </SignInButton>
                 <SignUpButton mode="modal">
-                  <Button className="bg-blue-600 hover:bg-blue-700 text-white">Sign Up</Button>
+                  <Button className="bg-blue-700 hover:bg-blue-700 text-white">Sign Up</Button>
                 </SignUpButton>
               </div>
             </SignedOut>
@@ -63,23 +57,19 @@ export const Navigation = () => {
             <SignedIn>
               <div className="flex items-center gap-4">
                 {role === 'admin' && (
-                  <Link href="/dashboard">
-                    <Button variant="outline" size="sm" className="border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100">
-                      <LayoutDashboard className="h-4 w-4 mr-2" /> Admin Dashboard
+                  <Button asChild variant="outline" size="sm" className="border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100">
+                      <Link href="/dashboard"><LayoutDashboard className="h-4 w-4" /> Admin Dashboard</Link>
                     </Button>
-                  </Link>
                 )}
                 
                 {!role && (
-                  <Link href="/portal">
-                    <Button variant="outline" size="sm" className="border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100">
-                      <Store className="h-4 w-4 mr-2" /> My Portal
+                  <Button asChild variant="outline" size="sm" className="border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100">
+                      <Link href="/portal"><Store className="h-4 w-4" /> My Portal</Link>
                     </Button>
-                  </Link>
                 )}
                 
                 {/* User Button Added Here */}
-                <UserButton afterSignOutUrl="/" />
+                <UserButton />
               </div>
             </SignedIn>
           </div>
@@ -87,9 +77,9 @@ export const Navigation = () => {
           {/* Mobile Menu Toggle */}
           <div className="md:hidden flex items-center gap-3">
             <SignedIn>
-              <UserButton afterSignOutUrl="/" />
+              <UserButton />
             </SignedIn>
-            <button onClick={toggleMenu} className="p-2 text-slate-600 hover:bg-slate-100 rounded-md">
+            <button type="button" onClick={toggleMenu} aria-expanded={isMenuOpen} aria-label={isMenuOpen ? "Close menu" : "Open menu"} className="p-2 text-slate-600 hover:bg-slate-100 rounded-md">
               {isMenuOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
             </button>
           </div>
@@ -110,7 +100,7 @@ export const Navigation = () => {
             <SignedOut>
               <div className="pt-4 flex flex-col gap-2">
                 <SignInButton mode="modal"><Button variant="outline" className="w-full justify-start">Sign In</Button></SignInButton>
-                <SignUpButton mode="modal"><Button className="w-full bg-blue-600 justify-start text-white">Sign Up</Button></SignUpButton>
+                <SignUpButton mode="modal"><Button className="w-full bg-blue-700 justify-start text-white">Sign Up</Button></SignUpButton>
               </div>
             </SignedOut>
 

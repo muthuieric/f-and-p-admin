@@ -45,7 +45,7 @@ export default function TermsOfService() {
         <section>
           <h2 className="text-xl font-semibold text-slate-900 mb-3">5. Liability and Insurance</h2>
           <p>
-            While we take every precaution to ensure safe delivery, F&P Courier's liability for lost or damaged packages is limited to the declared value of the item, 
+            While we take every precaution to ensure safe delivery, F&P Courier&apos;s liability for lost or damaged packages is limited to the declared value of the item, 
             up to a maximum of KES 50,000, provided that the loss or damage occurred while the item was in our custody. 
             Claims must be filed within 48 hours of the delivery date.
           </p>

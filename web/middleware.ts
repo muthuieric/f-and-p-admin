@@ -1,58 +1,47 @@
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 
-const isPublicRoute = createRouteMatcher([
-  "/",
-  "/sign-in(.*)",
-  "/sign-up(.*)",
-  "/track(.*)",
-  "/privacy-policy",
-  "/terms-of-service",
-  "/cookie-policy"
-]);
-
+const isPublicRoute = createRouteMatcher(["/", "/sign-in(.*)", "/sign-up(.*)", "/track(.*)", "/privacy-policy", "/terms-of-service", "/cookie-policy"]);
 const isAdminRoute = createRouteMatcher([
-  "/dashboard(.*)",
-  "/shipments(.*)",
-  "/drivers(.*)",
-  "/vehicles(.*)",
-  "/user-management(.*)",
-  "/live-map(.*)"
+  "/dashboard(.*)", "/shipments(.*)", "/drivers(.*)", "/vehicles(.*)", "/routes(.*)",
+  "/payments(.*)", "/audit(.*)", "/user-management(.*)", "/live-map(.*)",
 ]);
+const isCustomerRoute = createRouteMatcher(["/portal(.*)", "/payment(.*)"]);
 
-const isCustomerRoute = createRouteMatcher(["/portal(.*)"]);
+const api = new URL(process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api");
+const socket = `${api.protocol === "https:" ? "wss" : "ws"}://${api.host}`;
 
-export default clerkMiddleware(async (auth, req) => {
-  const { userId, sessionClaims, redirectToSignIn } = await auth();
-  const role = sessionClaims?.metadata?.role;
+export default clerkMiddleware(
+  async (auth, req) => {
+    if (isPublicRoute(req)) return NextResponse.next();
 
-  // 1. Public Routes: Allow
-  if (isPublicRoute(req)) return NextResponse.next();
+    const { userId, sessionClaims, redirectToSignIn } = await auth();
+    if (!userId) return redirectToSignIn();
 
-  // 2. Protected Routes: Check Login
-  if (!userId) return redirectToSignIn();
-
-  // 3. Admin Protection
-  if (isAdminRoute(req)) {
-    if (role !== "admin") {
-      return NextResponse.redirect(new URL("/", req.url));
-    }
-  }
-
-  // 4. Customer/Driver Protection on Portal
-  if (isCustomerRoute(req)) {
-    if (role === "driver") {
-      // Drivers use the mobile app, not the web portal
-      return NextResponse.redirect(new URL("/", req.url));
-    }
-  }
-
-  return NextResponse.next();
-});
+    const role = sessionClaims?.metadata?.role;
+    // Admin first: "/payments" also matches the customer pattern "/payment(.*)"
+    if (isAdminRoute(req)) return role === "admin" ? NextResponse.next() : NextResponse.redirect(new URL("/", req.url));
+    // Drivers use the mobile app, not the web portal
+    if (isCustomerRoute(req) && role === "driver") return NextResponse.redirect(new URL("/", req.url));
+    return NextResponse.next();
+  },
+  {
+    // Clerk adds the hosts it needs; these are ours
+    contentSecurityPolicy: {
+      directives: {
+        "connect-src": [api.origin, socket],
+        "img-src": ["data:", "blob:", "https://tile.openstreetmap.org", "https://api.mapbox.com", "https://ik.imagekit.io"],
+        "object-src": ["'none'"],
+        "base-uri": ["'self'"],
+        "frame-ancestors": ["'none'"],
+      },
+    },
+  },
+);
 
 export const config = {
   matcher: [
-    '/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)',
-    '/(api|trpc)(.*)',
+    "/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)",
+    "/(api|trpc)(.*)",
   ],
 };

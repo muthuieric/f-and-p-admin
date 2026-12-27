@@ -1,0 +1,47 @@
+"use client";
+
+import { Skeleton } from "./states";
+import { useApi } from "@/lib/api";
+import { formatDateTime } from "@/lib/format";
+import type { AuditEntry, Page } from "@/types";
+
+const LABELS: Record<string, string> = {
+  "shipment.created": "Created",
+  "shipment.updated": "Details edited",
+  "shipment.accepted": "Accepted by rider",
+  "shipment.arrived": "Rider arrived",
+  "shipment.pod_added": "Proof of delivery added",
+  "shipment.deleted": "Shipment deleted",
+  "payment.requested": "M-Pesa prompt sent",
+  "payment.paid": "Payment received",
+  "payment.failed": "Payment failed",
+  "payment.mismatch": "Paid amount does not match",
+  "payment.unmatched_callback": "Payment with no matching shipment",
+  "user.role_changed": "Role changed",
+};
+
+export function describeAudit({ action, metadata: m }: Pick<AuditEntry, "action" | "metadata">) {
+  if (action === "shipment.status_changed") return `${m?.from} → ${m?.to}`;
+  if (action === "user.role_changed") return `Role changed to ${m?.role ?? "customer"}`;
+  const label = LABELS[action] ?? action.replace(/[._]/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+  return Array.isArray(m?.fields) && m.fields.length ? `${label}: ${m.fields.join(", ")}` : label;
+}
+
+export function AuditTrail({ entityId }: { entityId: string }) {
+  const { data, error } = useApi<Page<AuditEntry>>(`/audit?entityId=${encodeURIComponent(entityId)}&limit=50`);
+  if (error && !data) return <p className="text-sm text-red-800">{error.message}</p>;
+  if (!data) return <Skeleton className="h-24 w-full" />;
+  if (!data.data.length) return <p className="text-sm text-slate-600">No activity recorded yet. Changes made from now on appear here.</p>;
+  return (
+    <ol className="space-y-3 border-l-2 border-slate-200 pl-4">
+      {data.data.map((e) => (
+        <li key={e.id} className="relative text-sm before:absolute before:-left-[21px] before:top-1.5 before:size-2 before:rounded-full before:bg-slate-500">
+          <p className="font-medium text-slate-900">{describeAudit(e)}</p>
+          <p className="text-xs text-slate-600">
+            {formatDateTime(e.createdAt)} · {e.actorRole ?? "system"}
+          </p>
+        </li>
+      ))}
+    </ol>
+  );
+}
