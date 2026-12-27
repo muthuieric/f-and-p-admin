@@ -1,40 +1,42 @@
 import { Router } from 'express';
-// --- THIS IS THE FIX ---
-// The path is now corrected to point one level up to the src directory.
-import prisma from '../db.js';
+import { z } from 'zod';
+import { locationPoint } from '../realtime.js';
 
-const router = Router();
+export function locationsRouter({ prisma, requireRole, drivers, locations }) {
+  const router = Router();
+  const rider = requireRole('driver');
 
-// POST /api/locations
-// Receives a location update from a driver's mobile app
-router.post('/', async (req, res) => {
-  try {
-    const { latitude, longitude, driverId } = req.body;
+  router.post('/', rider, async (req, res) => {
+    res.status(201).json(await locations.record(req, await drivers.current(req.actor), [locationPoint.parse(req.body)]));
+  });
 
-    // Basic validation
-    if (latitude == null || longitude == null || !driverId) {
-      return res.status(400).json({ error: 'Missing required fields: latitude, longitude, and driverId.' });
-    }
+  // Fixes queued on the phone while it had no signal
+  router.post('/batch', rider, async (req, res) => {
+    const { points } = z.object({ points: z.array(locationPoint.required({ recordedAt: true })).min(1).max(100) }).parse(req.body);
+    res.status(201).json(await locations.record(req, await drivers.current(req.actor), points));
+  });
 
-    // Save the new location to the database
-    const location = await prisma.location.create({
-      data: {
-        latitude: parseFloat(latitude),
-        longitude: parseFloat(longitude),
-        driverId: driverId,
-      },
+  // Last known position of every rider, plus their open drop-offs
+  router.get('/latest', requireRole('admin'), async (_req, res) => {
+    const [riders, stops] = await Promise.all([
+      prisma.driver.findMany({
+        where: { lastLocationAt: { not: null }, status: { not: 'Inactive' } },
+        orderBy: { lastLocationAt: 'desc' },
+        take: 500,
+        select: { id: true, name: true, status: true, lastLat: true, lastLng: true, lastHeading: true, lastLocationAt: true },
+      }),
+      prisma.shipment.findMany({
+        where: { status: { in: ['Pending', 'Collected', 'Warehouse', 'In Transit'] }, destLat: { not: null }, destLng: { not: null } },
+        orderBy: { createdAt: 'desc' },
+        take: 1000,
+        select: { id: true, trackingNumber: true, status: true, destination: true, destLat: true, destLng: true, driverId: true, arrivedAt: true },
+      }),
+    ]);
+    res.json({
+      riders: riders.map((r) => ({ id: r.id, name: r.name, status: r.status, lat: r.lastLat, lng: r.lastLng, heading: r.lastHeading, recordedAt: r.lastLocationAt })),
+      stops: stops.map(({ destLat, destLng, ...s }) => ({ ...s, lat: destLat, lng: destLng })),
     });
+  });
 
-    res.status(201).json({ message: 'Location saved successfully', location });
-
-  } catch (error) {
-    console.error("LOCATION UPDATE FAILED:", error);
-    // Handle cases where the driverId might not exist
-    if (error.code === 'P2025') {
-        return res.status(404).json({ error: 'Driver not found.' });
-    }
-    res.status(500).json({ error: 'Failed to save location.' });
-  }
-});
-
-export default router;
+  return router;
+}

@@ -1,0 +1,99 @@
+import { clerkClient } from '@clerk/express';
+import cors from 'cors';
+import express from 'express';
+import helmet from 'helmet';
+import { uploadSignature as uploadToImageKit } from './imagekit.js';
+import { TtlCache } from './lib/cache.js';
+import { createClerkAuthenticator, createRequireRole } from './middleware/auth.js';
+import { cacheHeaders, requestContext } from './middleware/context.js';
+import { errorHandler, notFoundHandler } from './middleware/errors.js';
+import { createIdempotency } from './middleware/idempotency.js';
+import { createLimiters } from './middleware/rateLimit.js';
+import { createRealtime } from './realtime.js';
+import { dashboardRouter } from './routes/dashboard.js';
+import { driversRouter } from './routes/drivers.js';
+import { geoRouter } from './routes/geo.js';
+import { locationsRouter } from './routes/locations.js';
+import { mpesaRouter } from './routes/mpesa.js';
+import { portalRouter } from './routes/portal.js';
+import { auditRouter, paymentsRouter } from './routes/records.js';
+import { routesRouter } from './routes/routes.js';
+import { shipmentsRouter } from './routes/shipments.js';
+import { trackRouter } from './routes/track.js';
+import { usersRouter } from './routes/users.js';
+import { vehiclesRouter } from './routes/vehicles.js';
+import { createCustomerService } from './services/customers.js';
+import { createDriverService } from './services/drivers.js';
+import { createGeocoder } from './services/geocoding.js';
+import { createLocationService } from './services/locations.js';
+import { createMpesaClient } from './services/mpesaService.js';
+import { createPaymentService } from './services/payments.js';
+import { createShipmentService } from './services/shipments.js';
+
+const clerkUsers = {
+  get: (id) => clerkClient.users.getUser(id),
+  setRole: (id, role) => clerkClient.users.updateUserMetadata(id, { publicMetadata: { role } }),
+};
+
+/** Everything that talks to the outside world can be replaced through `overrides`. */
+export function createApp({ prisma, config, overrides = {} }) {
+  const cache = new TtlCache();
+  const realtime = createRealtime();
+  const authenticateToken = overrides.authenticateToken ?? createClerkAuthenticator(config.CLERK_SECRET_KEY);
+  const users = overrides.users ?? clerkUsers;
+  const base = {
+    prisma, config, cache, realtime, users,
+    requireRole: createRequireRole(authenticateToken),
+    idempotent: createIdempotency(prisma),
+    limiters: createLimiters(),
+    geocoder: overrides.geocoder ?? createGeocoder(config),
+    mpesa: overrides.mpesa ?? createMpesaClient(config),
+    uploadSignature: overrides.uploadSignature ?? uploadToImageKit,
+  };
+  const deps = {
+    ...base,
+    drivers: createDriverService({ prisma, getUser: users.get }),
+    customers: createCustomerService({ prisma, getUser: users.get }),
+    locations: createLocationService(base),
+    payments: createPaymentService(base),
+    shipments: createShipmentService({ ...base, notify: overrides.notify }),
+  };
+
+  const app = express();
+  app.set('trust proxy', config.TRUST_PROXY);
+  app.disable('x-powered-by');
+  app.use(requestContext);
+  app.use(helmet({ contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } }, crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+  app.use(cors({
+    origin: config.CORS_ORIGINS,
+    allowedHeaders: ['Authorization', 'Content-Type', 'Idempotency-Key', 'X-Correlation-Id'],
+    exposedHeaders: ['X-Correlation-Id', 'Idempotency-Replayed', 'Retry-After'],
+    maxAge: 600,
+  }));
+  app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
+  app.use(base.limiters.global);
+
+  // Signatures are parsed by their own route, with a larger limit, after the sign-in check
+  const json = express.json({ limit: '100kb' });
+  app.use((req, res, next) => (/^\/api\/shipments\/[^/]+\/signature\/?$/i.test(req.path) ? next() : json(req, res, next)));
+  app.use(cacheHeaders);
+
+  app.use('/api/shipments', shipmentsRouter(deps));
+  app.use('/api/drivers', driversRouter(deps));
+  app.use('/api/vehicles', vehiclesRouter(deps));
+  app.use('/api/routes', routesRouter(deps));
+  app.use('/api/dashboard', dashboardRouter(deps));
+  app.use('/api/track', trackRouter(deps));
+  app.use('/api/locations', locationsRouter(deps));
+  app.use('/api/geo', geoRouter(deps));
+  app.use('/api/users', usersRouter(deps));
+  app.use('/api/portal', portalRouter(deps));
+  app.use('/api/mpesa', mpesaRouter(deps));
+  app.use('/api/payments', paymentsRouter(deps));
+  app.use('/api/audit', auditRouter(deps));
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+
+  return { app, attachRealtime: (server) => realtime.attach(server, { config, authenticateToken, ...deps }) };
+}

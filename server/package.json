@@ -4,8 +4,12 @@
   "main": "index.js",
   "type": "module",
   "scripts": {
-    "start": "nodemon index.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node index.js",
+    "dev": "nodemon index.js",
+    "build": "prisma generate",
+    "migrate": "prisma migrate deploy",
+    "seed:routes": "node prisma/seed-routes.js",
+    "test": "node --test --test-concurrency=1 test/*.test.js"
   },
   "keywords": [],
   "author": "",
@@ -15,19 +19,21 @@
     "@clerk/express": "^1.7.48",
     "@prisma/client": "^6.17.1",
     "axios": "^1.13.2",
-    "body-parser": "^2.2.1",
     "cors": "^2.8.5",
     "dotenv": "^17.2.3",
     "expo-server-sdk": "^4.0.0",
     "express": "^5.2.1",
+    "express-rate-limit": "^8.7.6",
+    "helmet": "^9.0.0",
     "imagekit": "^6.0.0",
-    "moment": "^2.30.1",
-    "nodemailer": "^7.0.10",
-    "nodemon": "^3.1.10",
+    "nodemailer": "^11.4.1",
     "socket.io": "^4.8.1",
     "zod": "^4.1.13"
   },
   "devDependencies": {
-    "prisma": "^6.17.1"
+    "nodemon": "^3.1.14",
+    "prisma": "^6.17.1",
+    "socket.io-client": "^4.8.4",
+    "supertest": "^7.3.2"
   }
 }

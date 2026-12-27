@@ -1,121 +1,56 @@
+import { timingSafeEqual, createHash } from 'node:crypto';
 import { Router } from 'express';
-import prisma from '../db.js';
-import { triggerStkPush } from '../services/mpesaService.js';
+import { z } from 'zod';
+import { logger } from '../lib/logger.js';
+import * as schemas from '../schemas.js';
 
-const router = Router();
-
-const SAFARICOM_IPS = [
+const SAFARICOM_IPS = new Set([
   '196.201.214.200', '196.201.214.206', '196.201.213.114',
   '196.201.214.207', '196.201.214.208', '196.201.213.44',
   '196.201.212.127', '196.201.212.138', '196.201.212.129',
-  '196.201.212.136', '196.201.212.74', '196.201.212.69'
-];
+  '196.201.212.136', '196.201.212.74', '196.201.212.69',
+]);
 
-router.post('/stkpush', async (req, res) => {
-  try {
-    const { phoneNumber, amount } = req.body;
-    const result = await triggerStkPush(phoneNumber, amount);
-    res.json(result);
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
+const callbackBody = z.object({
+  Body: z.object({
+    stkCallback: z.object({
+      CheckoutRequestID: z.string().min(1).max(200),
+      ResultCode: z.coerce.number().int(),
+      ResultDesc: z.string().max(500).default(''),
+      CallbackMetadata: z.object({ Item: z.array(z.object({ Name: z.string(), Value: z.union([z.string(), z.number()]).optional() })).max(20) }).optional(),
+    }),
+  }),
 });
 
-router.post('/callback', async (req, res) => {
-  try {
-    // 1. IP Validation
-    const rawIp = req.headers['x-forwarded-for'] || req.socket.remoteAddress;
-    const ip = rawIp.split(',')[0].trim();
+const sha = (v) => createHash('sha256').update(String(v ?? '')).digest();
+export const secretMatches = (given, expected) => Boolean(expected) && timingSafeEqual(sha(given), sha(expected));
 
-    if (process.env.MPESA_ENV === 'production') {
-      if (!SAFARICOM_IPS.some(safeIp => ip.includes(safeIp))) {
-        console.warn(`⚠️ Blocked callback from: ${ip}`);
-        return res.status(403).send('Forbidden');
-      }
+export function mpesaRouter({ config, requireRole, idempotent, limiters, shipments, drivers, payments }) {
+  const router = Router();
+
+  router.post('/stkpush', requireRole(), limiters.payments, idempotent, async (req, res) => {
+    const { shipmentId, phoneNumber } = schemas.paymentRequest.parse(req.body);
+    const shipment = await shipments.visibleTo(req.actor, shipmentId, { drivers });
+    res.json({ success: true, ...(await payments.requestPayment(req, shipment, phoneNumber)) });
+  });
+
+  // Daraja does not sign callbacks. We authenticate them with a secret that only
+  // Safaricom receives (in the callback URL) and, in production, their IP addresses.
+  router.post('/callback', async (req, res) => {
+    const ip = (req.ip ?? '').replace(/^::ffff:/, '');
+    if (!secretMatches(req.query.secret, config.MPESA_CALLBACK_SECRET) || (config.MPESA_ENFORCE_IP && !SAFARICOM_IPS.has(ip))) {
+      logger.warn('mpesa callback rejected', { correlationId: req.correlationId, ip });
+      return res.status(403).json({ ResultCode: 1, ResultDesc: 'Rejected' });
     }
-
-    // 2. Secret Validation
-    if (req.query.secret !== process.env.MPESA_CALLBACK_SECRET) {
-       console.warn(`⚠️ Invalid secret.`);
-       return res.status(401).send('Unauthorized');
+    const parsed = callbackBody.safeParse(req.body);
+    if (!parsed.success) {
+      logger.warn('mpesa callback malformed', { correlationId: req.correlationId });
+      return res.status(400).json({ ResultCode: 1, ResultDesc: 'Malformed' });
     }
+    const outcome = await payments.applyCallback(req, parsed.data.Body.stkCallback);
+    logger.info('mpesa callback', { correlationId: req.correlationId, outcome });
+    res.json({ ResultCode: 0, ResultDesc: 'Accepted' });
+  });
 
-    // 3. Process Data
-    const { Body } = req.body;
-    if (!Body.stkCallback) return res.json({ result: 'ignored' });
-
-    const { ResultCode, ResultDesc, CallbackMetadata, CheckoutRequestID } = Body.stkCallback;
-
-    if (ResultCode === 0) {
-      // --- SUCCESS CASE ---
-      const amountVal = CallbackMetadata.Item.find(i => i.Name === 'Amount')?.Value;
-      const receipt = CallbackMetadata.Item.find(i => i.Name === 'MpesaReceiptNumber')?.Value;
-      const phoneVal = CallbackMetadata.Item.find(i => i.Name === 'PhoneNumber')?.Value;
-      const dateVal = CallbackMetadata.Item.find(i => i.Name === 'TransactionDate')?.Value;
-
-      console.log(`✅ PAYMENT CONFIRMED: ${receipt}`);
-
-      let transactionDate = new Date();
-      if (dateVal) {
-        const str = String(dateVal);
-        transactionDate = new Date(
-          Number(str.substring(0, 4)), 
-          Number(str.substring(4, 6)) - 1, 
-          Number(str.substring(6, 8)), 
-          Number(str.substring(8, 10)), 
-          Number(str.substring(10, 12)), 
-          Number(str.substring(12, 14))
-        );
-      }
-
-      await prisma.shipment.updateMany({
-        where: { checkoutRequestId: CheckoutRequestID },
-        data: { 
-          paymentStatus: 'Paid', 
-          mpesaReceipt: receipt,
-          amountPaid: String(amountVal), 
-          mpesaPhoneNumber: String(phoneVal),
-          paidAt: transactionDate
-        }
-      });
-
-      if (req.io) {
-        req.io.emit('payment_update', {
-          checkoutRequestId: CheckoutRequestID,
-          status: 'success',
-          receipt: receipt,
-          amount: amountVal
-        });
-      }
-
-    } else {
-      // --- FAILURE CASE (User Cancelled / Timeout) ---
-      console.log(`❌ PAYMENT FAILED: ${ResultDesc}`);
-      
-      // ⚠️ CRITICAL FIX: DO NOT DELETE SHIPMENT HERE!
-      // We only update the status to 'Failed' so the user can retry.
-      await prisma.shipment.updateMany({
-        where: { checkoutRequestId: CheckoutRequestID },
-        data: {
-          paymentStatus: 'Failed',
-          failureReason: ResultDesc
-        }
-      });
-
-      if (req.io) {
-        req.io.emit('payment_update', {
-          checkoutRequestId: CheckoutRequestID,
-          status: 'failed',
-          reason: ResultDesc
-        });
-      }
-    }
-
-    res.json({ result: 'success' });
-  } catch (error) {
-    console.error("Callback Error:", error);
-    res.status(500).json({ result: 'error' });
-  }
-});
-
-export default router;
+  return router;
+}

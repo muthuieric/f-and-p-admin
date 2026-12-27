@@ -1,28 +1,16 @@
 import { Expo } from 'expo-server-sdk';
+import { logger } from '../lib/logger.js';
 
 const expo = new Expo();
 
+/** Not wired up yet: the app registers for push but the API does not store tokens. */
 export const sendPushNotification = async (pushToken, title, body, data = {}) => {
-  if (!Expo.isExpoPushToken(pushToken)) {
-    console.error(`[Push] Invalid token: ${pushToken}`);
-    return;
-  }
-
-  const messages = [{
-    to: pushToken,
-    sound: 'default',
-    title: title,
-    body: body,
-    data: data, // e.g., { shipmentId: '123' } to open specific task
-  }];
-
+  if (!Expo.isExpoPushToken(pushToken)) return logger.warn('push skipped: invalid token');
   try {
-    const chunks = expo.chunkPushNotifications(messages);
-    for (let chunk of chunks) {
-      const ticketChunk = await expo.sendPushNotificationsAsync(chunk);
-      console.log('[Push] Notification sent:', ticketChunk);
+    for (const chunk of expo.chunkPushNotifications([{ to: pushToken, sound: 'default', title, body, data }])) {
+      await expo.sendPushNotificationsAsync(chunk);
     }
   } catch (error) {
-    console.error('[Push] Error sending notification:', error);
+    logger.error('push failed', { error });
   }
 };

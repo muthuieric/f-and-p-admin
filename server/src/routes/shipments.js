@@ -1,159 +1,112 @@
-import { Router } from 'express';
-// --- CORRECT IMPORT FOR CLERK ---
-import { requireAuth } from '@clerk/express';
-import prisma from '../db.js';
-import imagekit from '../imagekit.js';
-import { sendDeliveryConfirmation } from '../email.js';
+import express, { Router } from 'express';
+import { z } from 'zod';
+import { badRequest } from '../lib/errors.js';
+import { pageQuery, paginate } from '../lib/pagination.js';
+import * as schemas from '../schemas.js';
+import { codeMatches, deliveryCode } from '../services/deliveryOtp.js';
+import { RIDER_FIELDS, STATUSES } from '../services/shipments.js';
 
-const router = Router();
-
-// GET /api/shipments/list-all - Admin Route
-router.get('/list-all', async (req, res) => {
-    try {
-        const shipments = await prisma.shipment.findMany({
-            orderBy: { createdAt: 'desc' },
-        });
-        res.json(shipments);
-    } catch (error) {
-        res.status(500).json({ error: 'Failed to fetch all shipments.' });
-    }
+const listQuery = pageQuery.extend({
+  q: schemas.search,
+  status: schemas.anyOr(z.enum(STATUSES)),
+  driverId: schemas.anyOr(z.string().max(40)),
+  range: schemas.anyOr(z.enum(['today', 'week', 'month', 'year'])),
 });
 
-// GET /api/shipments/:id - Single Shipment
-router.get('/:id', async (req, res) => {
-  try {
-    const { id } = req.params;
-    const shipment = await prisma.shipment.findUnique({
-      where: { id },
-      include: {
-        driver: { select: { name: true, id: true } }
-      }
-    });
-    if (!shipment) return res.status(404).json({ error: 'Shipment not found' });
-    res.json(shipment);
-  } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch shipment' });
-  }
-});
+export const shipmentSearch = (q) =>
+  q ? { OR: ['trackingNumber', 'sender', 'senderName', 'senderPhone', 'receiverName', 'receiverPhone', 'destination'].map((f) => ({ [f]: { contains: q, mode: 'insensitive' } })) } : {};
 
-// POST /api/shipments - Create New
-router.post('/', async (req, res) => {
-  try {
-    const { sender, senderEmail, receiverName, receiverPhone, destination, status, driverId } = req.body;
-    
-    // Create with temp tracking
-    const tempShipment = await prisma.shipment.create({
-      data: { 
-        trackingNumber: `temp-${Date.now()}`,
-        sender, senderEmail, receiverName, receiverPhone, destination, status,
-        driverId: driverId || null
+/** Start of a period in Nairobi time, wherever the server runs. */
+export function rangeStart(range) {
+  if (!range) return undefined;
+  const offset = 3 * 3_600_000;
+  const local = new Date(Date.now() + offset);
+  local.setUTCHours(0, 0, 0, 0);
+  if (range === 'week') local.setUTCDate(local.getUTCDate() - 6);
+  if (range === 'month') local.setUTCMonth(local.getUTCMonth() - 1);
+  if (range === 'year') local.setUTCFullYear(local.getUTCFullYear() - 1);
+  return new Date(local.getTime() - offset);
+}
+
+const pick = (row, fields) => Object.fromEntries(Object.keys(fields).map((k) => [k, row[k]]));
+
+export function shipmentsRouter({ prisma, config, requireRole, idempotent, limiters, shipments, drivers, uploadSignature }) {
+  const router = Router();
+  const admin = requireRole('admin');
+  const rider = requireRole('driver');
+  const forRider = (s) => pick(s, RIDER_FIELDS);
+
+  const list = async (req, res) => {
+    const { q, status, driverId, range, ...page } = listQuery.parse(req.query);
+    const since = rangeStart(range);
+    res.json(await paginate(prisma.shipment, {
+      page,
+      where: {
+        ...shipmentSearch(q),
+        ...(status && { status }),
+        ...(driverId && { driverId: driverId === 'unassigned' ? null : driverId }),
+        ...(since && { createdAt: { gte: since } }),
       },
-    });
+      include: { driver: { select: { id: true, name: true } } },
+    }));
+  };
+  router.get('/', admin, list);
+  router.get('/list-all', admin, list); // the path used before pagination
 
-    // Update with real tracking number
-    const trackingNumber = `FP${tempShipment.id.slice(-6).toUpperCase()}`;
-    const newShipment = await prisma.shipment.update({
-        where: { id: tempShipment.id },
-        data: { trackingNumber },
-    });
-    res.status(201).json(newShipment);
-  } catch (error) {
-    console.error("CREATE ERROR:", error);
-    res.status(500).json({ error: 'Failed to create shipment' });
-  }
-});
+  router.get('/:id', requireRole(), async (req, res) => {
+    const shipment = await shipments.visibleTo(req.actor, req.params.id, { drivers });
+    if (req.actor.role === 'driver') return res.json(forRider(shipment));
+    const driver = shipment.driverId
+      ? await prisma.driver.findUnique({ where: { id: shipment.driverId }, select: { id: true, name: true, lastLat: true, lastLng: true, lastHeading: true, lastLocationAt: true } })
+      : null;
+    const active = shipment.status === 'In Transit';
+    res.json({ ...shipment, driver, deliveryCode: active ? deliveryCode(config.DELIVERY_OTP_SECRET, shipment.id) : null });
+  });
 
-// PUT /api/shipments/:id - Admin Update (Unsecured)
-router.put('/:id', async (req, res) => {
-    try {
-        const { id } = req.params;
-        const data = req.body;
-        
-        const updatedShipment = await prisma.shipment.update({
-            where: { id },
-            data: data,
-        });
-        res.json(updatedShipment);
-    } catch (error) {
-        console.error("ADMIN UPDATE ERROR:", error); 
-        res.status(500).json({ error: 'Failed to update shipment.' });
+  router.post('/', admin, idempotent, async (req, res) => {
+    const body = schemas.adminCreateShipment.parse(req.body);
+    const sender = body.sender || body.senderName;
+    if (!sender) throw badRequest('VALIDATION_FAILED', 'Enter the sender name.');
+    res.status(201).json(await shipments.create(req, { ...body, sender, senderName: body.senderName || sender }));
+  });
+
+  router.put('/:id', admin, idempotent, async (req, res) => {
+    res.json(await shipments.adminUpdate(req, req.params.id, schemas.adminUpdateShipment.parse(req.body)));
+  });
+
+  router.delete('/:id', admin, async (req, res) => {
+    await shipments.remove(req, req.params.id);
+    res.status(204).end();
+  });
+
+  // --- Rider actions ---
+  router.post('/:id/accept', rider, idempotent, async (req, res) => {
+    res.json(forRider(await shipments.accept(req, await drivers.current(req.actor), req.params.id)));
+  });
+
+  router.put('/:id/secure', rider, idempotent, async (req, res) => {
+    const body = schemas.riderUpdateShipment.parse(req.body);
+    res.json(forRider(await shipments.riderUpdate(req, await drivers.current(req.actor), req.params.id, body)));
+  });
+
+  router.post('/:id/signature', rider, express.json({ limit: '3mb' }), idempotent, async (req, res) => {
+    const { signature } = schemas.signatureUpload.parse(req.body);
+    const shipment = await shipments.forRider(req.params.id, await drivers.current(req.actor));
+    if (!['In Transit', 'Delivered'].includes(shipment.status) || shipment.podMethod) {
+      return res.json(forRider(await shipments.complete(req, shipment, {}))); // rejects, or repeats the earlier result
     }
-});
+    const signatureUrl = await uploadSignature(signature, shipment.trackingNumber);
+    res.json(forRider(await shipments.complete(req, shipment, { signatureUrl, podMethod: 'signature' })));
+  });
 
-// --- SECURE ROUTE FOR MOBILE APP ---
-// PUT /api/shipments/:id/secure
-router.put('/:id/secure', requireAuth(), async (req, res) => {
-    try {
-        const { id } = req.params;
-        const { status, failureReason, ...otherData } = req.body;
-
-        // DEBUG LOG: Check your terminal when you tap "Report Issue"
-        console.log(`📱 Mobile Update for ${id}: Status=${status}, Reason=${failureReason}`);
-        
-        const originalShipment = await prisma.shipment.findUnique({ where: { id } });
-
-        const updatedShipment = await prisma.shipment.update({
-            where: { id },
-            data: {
-                status,
-                failureReason, // Explicitly saving this field
-                ...otherData
-            },
-        });
-
-        // Send Email if Delivered
-        if (originalShipment?.status !== 'Delivered' && status === 'Delivered' && updatedShipment.senderEmail) {
-          await sendDeliveryConfirmation(
-            updatedShipment.senderEmail,
-            updatedShipment.trackingNumber,
-            updatedShipment.receiverName
-          );
-        }
-
-        res.json(updatedShipment);
-    } catch (error) {
-        console.error("SECURE UPDATE ERROR:", error);
-        res.status(500).json({ error: 'Failed to update shipment securely.' });
+  router.post('/:id/verify-code', rider, limiters.otp, async (req, res) => {
+    const { code } = z.object({ code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code') }).parse(req.body);
+    const shipment = await shipments.forRider(req.params.id, await drivers.current(req.actor));
+    if (!codeMatches(config.DELIVERY_OTP_SECRET, shipment.id, code)) {
+      throw badRequest('WRONG_CODE', "That code doesn't match. Check it with the customer, or capture a signature.");
     }
-});
+    res.json(forRider(await shipments.complete(req, shipment, { podMethod: 'otp' })));
+  });
 
-// POST /api/shipments/:id/signature - Upload Signature
-router.post('/:id/signature', requireAuth(), async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { signature, trackingNumber } = req.body; 
-
-    if (!signature) return res.status(400).json({ error: 'Signature required.' });
-
-    const uploadResponse = await imagekit.upload({
-      file: signature,
-      fileName: `${trackingNumber}-signature.png`,
-      folder: '/signatures',
-    });
-    
-    const updatedShipment = await prisma.shipment.update({
-      where: { id },
-      data: {
-        signatureUrl: uploadResponse.url,
-        status: 'Delivered' // Ensure status is set to Delivered
-      },
-    });
-
-    res.status(200).json(updatedShipment);
-  } catch (error) {
-    console.error("SIGNATURE ERROR:", error);
-    res.status(500).json({ error: 'Failed to upload signature.' });
-  }
-});
-
-// DELETE /api/shipments/:id
-router.delete('/:id', async (req, res) => {
-    try {
-        await prisma.shipment.delete({ where: { id: req.params.id } });
-        res.status(204).send();
-    } catch (error) {
-        res.status(500).json({ error: 'Failed to delete shipment' });
-    }
-});
-
-export default router;
+  return router;
+}

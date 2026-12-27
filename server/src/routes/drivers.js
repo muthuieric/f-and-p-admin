@@ -1,198 +1,98 @@
+import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
-import { createRequire } from 'module';
-const require = createRequire(import.meta.url);
-const { requireAuth, clerkClient } = require('@clerk/express');
-import prisma from '../db.js';
-// Import the M-Pesa service logic
-import { triggerStkPush } from '../services/mpesaService.js'; 
+import { z } from 'zod';
+import { conflict, notFound } from '../lib/errors.js';
+import { pageQuery, paginate } from '../lib/pagination.js';
+import * as schemas from '../schemas.js';
+import { audit } from '../services/audit.js';
+import { RIDER_FIELDS } from '../services/shipments.js';
 
-const router = Router();
+const ACTIVE = ['Pending', 'Collected', 'Warehouse', 'In Transit'];
+const contains = (fields, q) => (q ? { OR: fields.map((f) => ({ [f]: { contains: q, mode: 'insensitive' } })) } : {});
 
-// Debug log to confirm this file loaded
-console.log("✅ Drivers Route Loaded");
+export function driversRouter({ prisma, requireRole, idempotent, limiters, drivers, shipments, payments, cache }) {
+  const router = Router();
+  const admin = requireRole('admin');
+  const rider = requireRole('driver');
+  const present = ({ Vehicle, clerkId, ...d }) => ({ ...d, vehicle: Vehicle ?? null, linked: !clerkId.startsWith('manual_') });
 
-/**
- * Helper: Find or Create Driver Profile based on Clerk Login
- */
-const findOrCreateDriver = async (clerkId) => {
-    let driver = await prisma.driver.findUnique({
-        where: { clerkId: clerkId },
+  // --- Rider ---
+  // Kept for installed app builds, which expect a plain array
+  router.get('/', rider, async (req, res) => {
+    const driver = await drivers.current(req.actor);
+    const tasks = await prisma.shipment.findMany({ where: { driverId: driver.id }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 100, select: RIDER_FIELDS });
+    res.set('X-Driver-ID', driver.id).json(tasks);
+  });
+
+  router.get('/tasks', rider, async (req, res) => {
+    const { scope, q, ...page } = pageQuery.extend({ scope: z.enum(['active', 'done', 'all']).default('active'), q: schemas.search }).parse(req.query);
+    const driver = await drivers.current(req.actor);
+    const status = { active: { in: ACTIVE }, done: { in: ['Delivered', 'Failed'] } }[scope];
+    const result = await paginate(prisma.shipment, {
+      page,
+      where: { driverId: driver.id, ...(status && { status }), ...contains(['trackingNumber', 'destination', 'receiverName'], q) },
+      select: RIDER_FIELDS,
     });
+    res.json({ ...result, driverId: driver.id });
+  });
 
-    if (driver) return driver;
+  router.post('/initiate-payment', rider, limiters.payments, idempotent, async (req, res) => {
+    const { shipmentId, phoneNumber } = schemas.paymentRequest.parse(req.body);
+    const shipment = await shipments.forRider(shipmentId, await drivers.current(req.actor));
+    const result = await payments.requestPayment(req, shipment, phoneNumber);
+    res.json({ success: true, message: 'Prompt sent', ...result });
+  });
 
-    try {
-        const clerkUser = await clerkClient.users.getUser(clerkId);
-        const email = clerkUser.emailAddresses.find(e => e.id === clerkUser.primaryEmailAddressId)?.emailAddress;
-        const name = clerkUser.firstName || "New Driver";
-        const phone = clerkUser.phoneNumbers[0]?.phoneNumber || "N/A";
-
-        if (!email) throw new Error("Clerk user has no email.");
-
-        // Check if created by Admin via email previously
-        driver = await prisma.driver.findUnique({ where: { email: email.toLowerCase() } });
-
-        if (driver) {
-            return await prisma.driver.update({
-                where: { id: driver.id },
-                data: { clerkId: clerkId },
-            });
-        }
-
-        return await prisma.driver.create({
-            data: {
-                clerkId: clerkId,
-                email: email.toLowerCase(),
-                name: name,
-                phone: phone,
-            },
-        });
-    } catch (createError) {
-        console.error(`[Driver Auth Error]`, createError);
-        throw new Error("Failed to secure driver profile.");
-    }
-};
-
-// --- ROUTE 1: GET DRIVER TASKS (For Mobile Home Screen) ---
-router.get('/', requireAuth(), async (req, res) => {
-  try {
-    // ⚠️ FIX WAS APPLIED HERE:
-    // Old: const clerkId = req.auth.userId;
-    // New: Use req.auth() as a function
-    const { userId: clerkId } = req.auth();
-
-    const driver = await findOrCreateDriver(clerkId);
-
-    if (!driver) return res.status(500).json({ error: 'Driver profile missing.' });
-
-    const tasks = await prisma.shipment.findMany({
-      where: { driverId: driver.id },
-      orderBy: { createdAt: 'desc' },
-      // Return all fields needed for the App
-      select: {
-        id: true,
-        trackingNumber: true,
-        status: true,
-        paymentStatus: true,
-        amountPaid: true,
-        mpesaReceipt: true,
-        senderName: true,
-        senderPhone: true,
-        receiverName: true,
-        receiverPhone: true,
-        destination: true,
-        pickupAddress: true,
-        paymentMethod: true,
-        specialInstructions: true,
-        createdAt: true,
-        updatedAt: true
-      }
+  // --- Dispatch ---
+  router.get('/list-all', admin, async (req, res) => {
+    const { q, status, ...page } = pageQuery.extend({ q: schemas.search, status: schemas.anyOr(z.enum(['Active', 'On Leave', 'Inactive'])) }).parse(req.query);
+    const result = await paginate(prisma.driver, {
+      page,
+      where: { ...contains(['name', 'email', 'phone'], q), ...(status && { status }) },
+      include: { Vehicle: { select: { id: true, licensePlate: true } } },
     });
-    
-    res.set('X-Driver-ID', driver.id);
-    res.json(tasks);
+    res.json({ ...result, data: result.data.map(present) });
+  });
 
-  } catch (error) {
-    console.error("Fetch Tasks Error:", error);
-    res.status(500).json({ error: 'Failed to process request.' }); 
-  }
-});
+  // Small list for the "assign driver" pickers
+  router.get('/options', admin, async (_req, res) => {
+    res.json(await prisma.driver.findMany({
+      where: { status: { not: 'Inactive' } },
+      orderBy: { name: 'asc' },
+      take: 500,
+      select: { id: true, name: true, status: true },
+    }));
+  });
 
-// --- ROUTE 2: INITIATE PAYMENT (For Mobile Payment Screen) ---
-router.post('/initiate-payment', requireAuth(), async (req, res) => {
-  try {
-    const { shipmentId, phoneNumber, amount } = req.body;
+  router.post('/', admin, idempotent, async (req, res) => {
+    const data = schemas.createDriver.parse(req.body);
+    const driver = await prisma.driver.create({ data: { ...data, clerkId: `manual_${randomUUID()}` } });
+    await audit(prisma, req, 'driver.created', 'driver', driver.id);
+    cache.invalidate('dashboard:');
+    res.status(201).json(present(driver));
+  });
 
-    if (!shipmentId || !phoneNumber) {
-      return res.status(400).json({ error: "Missing shipment ID or phone." });
-    }
+  router.put('/:id', admin, async (req, res) => {
+    const data = schemas.updateDriver.parse(req.body);
+    const driver = await prisma.driver.update({ where: { id: req.params.id }, data });
+    await audit(prisma, req, 'driver.updated', 'driver', driver.id, { fields: Object.keys(data) });
+    cache.invalidate('dashboard:');
+    res.json(present(driver));
+  });
 
-    const shipment = await prisma.shipment.findUnique({ where: { id: shipmentId } });
-    if (!shipment) return res.status(404).json({ error: "Shipment not found." });
+  router.delete('/:id', admin, async (req, res) => {
+    const { id } = req.params;
+    if (!(await prisma.driver.findUnique({ where: { id }, select: { id: true } }))) throw notFound('Driver');
+    const active = await prisma.shipment.count({ where: { driverId: id, status: { in: ACTIVE } } });
+    if (active) throw conflict('DRIVER_HAS_ACTIVE_JOBS', `Reassign this driver's ${active} active shipment(s) first, or mark the driver Inactive.`);
+    await prisma.$transaction([
+      prisma.location.deleteMany({ where: { driverId: id } }),
+      prisma.driver.delete({ where: { id } }),
+      audit(prisma, req, 'driver.deleted', 'driver', id),
+    ]);
+    cache.invalidate('dashboard:');
+    res.status(204).end();
+  });
 
-    if (shipment.paymentStatus === 'Paid') {
-      return res.status(400).json({ error: "Already PAID." });
-    }
-
-    console.log(`🚚 Driver triggering M-Pesa for ${shipment.trackingNumber}`);
-
-    // Trigger STK Push (1 KES for testing)
-    const payAmount = amount || 1; 
-    const stkResponse = await triggerStkPush(phoneNumber, payAmount);
-
-    // Save the CheckoutRequestID so the Callback knows which shipment to update
-    await prisma.shipment.update({
-      where: { id: shipmentId },
-      data: {
-        checkoutRequestId: stkResponse.CheckoutRequestID,
-        paymentStatus: 'Pending',
-        mpesaPhoneNumber: phoneNumber 
-      }
-    });
-
-    res.json({
-      success: true,
-      message: "Prompt sent",
-      checkoutRequestId: stkResponse.CheckoutRequestID
-    });
-
-  } catch (error) {
-    console.error("Driver Payment Error:", error);
-    res.status(500).json({ error: error.message || "Failed to initiate." });
-  }
-});
-
-// --- ROUTE 3: ADMIN LIST (For Web Dashboard) ---
-router.get('/list-all', async (req, res) => {
-    try {
-        const drivers = await prisma.driver.findMany({
-            orderBy: { createdAt: 'desc' },
-            include: { Vehicle: true },
-        });
-        res.json(drivers);
-    } catch (error) {
-        res.status(500).json({ error: 'Failed to fetch drivers.' });
-    }
-});
-
-// --- ROUTE 4: ADMIN CREATE DRIVER ---
-router.post('/', async (req, res) => {
-    try {
-        const { name, phone, status, email } = req.body;
-        const newDriver = await prisma.driver.create({
-            data: { 
-                clerkId: `manual_${Date.now()}`, 
-                name, phone, status, 
-                email: email.toLowerCase() 
-            },
-        });
-        res.status(201).json(newDriver);
-    } catch (error) {
-        res.status(500).json({ error: 'Failed to create driver' });
-    }
-});
-
-// --- ROUTE 5: ADMIN UPDATE DRIVER ---
-router.put('/:id', async (req, res) => {
-    try {
-        const updatedDriver = await prisma.driver.update({
-            where: { id: req.params.id },
-            data: req.body,
-        });
-        res.json(updatedDriver);
-    } catch (error) {
-        res.status(500).json({ error: 'Update failed' });
-    }
-});
-
-// --- ROUTE 6: ADMIN DELETE DRIVER ---
-router.delete('/:id', async (req, res) => {
-    try {
-        await prisma.driver.delete({ where: { id: req.params.id } });
-        res.status(204).send(); 
-    } catch (error) {
-        res.status(500).json({ error: 'Delete failed' });
-    }
-});
-
-export default router;
+  return router;
+}

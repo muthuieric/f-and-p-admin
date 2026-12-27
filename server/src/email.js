@@ -1,37 +1,33 @@
 import nodemailer from 'nodemailer';
+import { logger } from './lib/logger.js';
 
-// Create a "transporter" - the service that will send the email
-// It reads the credentials from your .env file
-const transporter = nodemailer.createTransport({
-  service: 'gmail',
-  auth: {
-    user: process.env.EMAIL_USER,
-    pass: process.env.EMAIL_PASS,
-  },
-});
+let transporter;
+const getTransporter = () =>
+  (transporter ??= nodemailer.createTransport({
+    service: 'gmail',
+    auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS },
+  }));
 
-// Create a function to send the delivery confirmation
+const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** Never throws: a failed email must not undo a delivery. */
 export async function sendDeliveryConfirmation(toEmail, trackingNumber, receiverName) {
-  const mailOptions = {
-    from: `"F&P Courier" <${process.env.EMAIL_USER}>`,
-    to: toEmail,
-    subject: `Your Shipment ${trackingNumber} has been Delivered!`,
-    html: `
-      <div style="font-family: Arial, sans-serif; line-height: 1.6;">
-        <h2 style="color: #2563eb;">Shipment Delivered!</h2>
-        <p>Hello,</p>
-        <p>This is a confirmation that your shipment with tracking number <strong>${trackingNumber}</strong> has been successfully delivered to <strong>${receiverName}</strong>.</p>
-        <p>Thank you for trusting F&P Courier!</p>
-        <p><em>The Heart of Secure Deliveries</em></p>
-      </div>
-    `,
-  };
-
+  if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) return;
   try {
-    await transporter.sendMail(mailOptions);
-    console.log(`Delivery confirmation sent to: ${toEmail}`);
+    await getTransporter().sendMail({
+      from: `"F&P Courier" <${process.env.EMAIL_USER}>`,
+      to: toEmail,
+      subject: `Your shipment ${trackingNumber} has been delivered`,
+      html: `
+        <div style="font-family: Arial, sans-serif; line-height: 1.6;">
+          <h2 style="color: #1d4ed8;">Shipment delivered</h2>
+          <p>Hello,</p>
+          <p>Your shipment <strong>${escapeHtml(trackingNumber)}</strong> was delivered to <strong>${escapeHtml(receiverName)}</strong>.</p>
+          <p>Thank you for trusting F&amp;P Courier!</p>
+          <p><em>The Heart of Secure Deliveries</em></p>
+        </div>`,
+    });
   } catch (error) {
-    console.error(`Failed to send email to ${toEmail}:`, error);
-    // We don't stop the whole request if the email fails, just log it.
+    logger.error('delivery email failed', { trackingNumber, error });
   }
 }

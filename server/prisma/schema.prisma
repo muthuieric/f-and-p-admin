@@ -58,7 +58,22 @@ model Shipment {
   paidAt              DateTime? // Exact time Safaricom processed it
   mpesaPhoneNumber    String?  // The number that actually paid
   
-  failureReason       String? 
+  failureReason       String?
+  amountDue           Decimal? // Price set by dispatch; this is what M-Pesa charges
+
+  paymentPromptAt     DateTime? // Claimed while an M-Pesa prompt is outstanding (stops double prompts)
+
+  // --- Map coordinates (set when an address is picked from the map/autocomplete) ---
+  pickupLat           Float?
+  pickupLng           Float?
+  destLat             Float?
+  destLng             Float?
+
+  // --- Delivery milestones ---
+  acceptedAt          DateTime? // Rider accepted the job
+  arrivedAt           DateTime? // Rider entered the destination geofence
+  deliveredAt         DateTime?
+  podMethod           String?   // 'signature' or 'otp'
 
   // --- System Fields ---
   pushToken       String?
@@ -72,8 +87,12 @@ model Shipment {
   customerId      String?
   customer        Customer? @relation(fields: [customerId], references: [id])
 
-  @@index([driverId])
-  @@index([customerId])
+  payments        Payment[]
+
+  @@index([createdAt, id])
+  @@index([status, createdAt, id])
+  @@index([driverId, createdAt, id])
+  @@index([customerId, createdAt, id])
 }
 
 model Driver {
@@ -85,10 +104,18 @@ model Driver {
   status    String   @default("Active")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
-  
+
+  // Last known position, so maps can degrade gracefully when a rider is offline
+  lastLat        Float?
+  lastLng        Float?
+  lastHeading    Float?
+  lastLocationAt DateTime?
+
   Vehicle   Vehicle?
   locations Location[]
   shipments Shipment[]
+
+  @@index([createdAt, id])
 }
 
 model Vehicle {
@@ -101,6 +128,8 @@ model Vehicle {
 
   driverId     String?  @unique
   driver       Driver?  @relation(fields: [driverId], references: [id])
+
+  @@index([createdAt, id])
 }
 
 model Route {
@@ -108,16 +137,76 @@ model Route {
   name        String
   description String
   createdAt   DateTime @default(now())
+
+  @@index([createdAt, id])
 }
 
 model Location {
   id        String   @id @default(cuid())
   latitude  Float
   longitude Float
+  heading   Float?
+  speed     Float?
+  accuracy  Float?
+  // When the phone took the fix. createdAt is when the server stored it.
+  recordedAt DateTime?
   createdAt DateTime @default(now())
 
   driverId String
   driver   Driver   @relation(fields: [driverId], references: [id])
 
   @@index([driverId, createdAt])
+}
+
+// One row per M-Pesa prompt. Keeps every attempt, so a late callback for an
+// earlier prompt is never lost when the customer retries.
+model Payment {
+  id                String    @id @default(cuid())
+  shipmentId        String?
+  shipment          Shipment? @relation(fields: [shipmentId], references: [id], onDelete: SetNull)
+  trackingNumber    String    // Copied, so the record survives shipment deletion
+  checkoutRequestId String    @unique
+  amount            Decimal
+  phoneNumber       String?
+  status            String    @default("Pending") // Pending, Paid, Failed, Mismatch
+  mpesaReceipt      String?
+  amountPaid        Decimal?
+  resultCode        Int?
+  resultDesc        String?
+  initiatedBy       String?   // Clerk user id, used to route the live update
+  createdAt         DateTime  @default(now())
+  completedAt       DateTime?
+
+  @@index([createdAt, id])
+  @@index([status, createdAt, id])
+  @@index([shipmentId])
+}
+
+model AuditLog {
+  id            String   @id @default(cuid())
+  actorId       String?
+  actorRole     String?
+  action        String   // e.g. shipment.status_changed
+  entityType    String
+  entityId      String
+  metadata      Json?
+  correlationId String?
+  createdAt     DateTime @default(now())
+
+  @@index([createdAt, id])
+  @@index([entityType, entityId, createdAt, id])
+}
+
+// Stored results of mutations sent with an Idempotency-Key header
+model IdempotencyKey {
+  id           String   @id @default(cuid())
+  scope        String   // user id + method + path
+  key          String
+  requestHash  String
+  statusCode   Int?     // null while the first request is still running
+  responseBody Json?
+  createdAt    DateTime @default(now())
+
+  @@unique([scope, key])
+  @@index([createdAt])
 }

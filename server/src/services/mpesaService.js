@@ -1,84 +1,63 @@
 import axios from 'axios';
-import 'dotenv/config';
+import { ApiError } from '../lib/errors.js';
+import { logger } from '../lib/logger.js';
 
-const getBaseUrl = () => {
-  return process.env.MPESA_ENV === 'production'
-    ? 'https://api.safaricom.co.ke'
-    : 'https://sandbox.safaricom.co.ke';
-};
+const nairobiTimestamp = (date) =>
+  new Date(date.getTime() + 3 * 3_600_000).toISOString().replace(/\D/g, '').slice(0, 14);
 
-let tokenCache = {
-  token: null,
-  expiry: 0
-};
+/** Daraja sends times such as 20251209143000 in Nairobi time (UTC+3). */
+export function parseMpesaDate(value) {
+  const m = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/.exec(String(value ?? ''));
+  return m ? new Date(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}+03:00`) : new Date();
+}
 
-export const getAccessToken = async () => {
-  const now = Date.now();
-  if (tokenCache.token && now < tokenCache.expiry - 300000) {
-    return tokenCache.token;
+export function createMpesaClient(config, http = axios) {
+  const baseURL = config.MPESA_ENV === 'production' ? 'https://api.safaricom.co.ke' : 'https://sandbox.safaricom.co.ke';
+  let cached = { token: null, expires: 0 };
+
+  async function accessToken() {
+    if (cached.token && Date.now() < cached.expires - 300_000) return cached.token;
+    const { data } = await http.get(`${baseURL}/oauth/v1/generate?grant_type=client_credentials`, {
+      auth: { username: config.MPESA_CONSUMER_KEY ?? '', password: config.MPESA_CONSUMER_SECRET ?? '' },
+      timeout: 15_000,
+    });
+    cached = { token: data.access_token, expires: Date.now() + Number(data.expires_in) * 1000 };
+    return cached.token;
   }
 
-  const credentials = Buffer.from(
-    `${process.env.MPESA_CONSUMER_KEY}:${process.env.MPESA_CONSUMER_SECRET}`
-  ).toString('base64');
-
-  try {
-    const { data } = await axios.get(
-      `${getBaseUrl()}/oauth/v1/generate?grant_type=client_credentials`,
-      {
-        headers: { Authorization: `Basic ${credentials}` },
+  return {
+    async stkPush({ phoneNumber, amount, reference }) {
+      if (!config.MPESA_CALLBACK_SECRET || !config.MPESA_CALLBACK_URL) {
+        throw new ApiError(503, 'PAYMENTS_NOT_CONFIGURED', 'M-Pesa payments are not available right now.');
       }
-    );
-
-    tokenCache.token = data.access_token;
-    tokenCache.expiry = now + (parseInt(data.expires_in) * 1000);
-    return tokenCache.token;
-  } catch (error) {
-    console.error('M-Pesa Auth Error:', error.response?.data || error.message);
-    throw new Error('Failed to authenticate with Safaricom');
-  }
-};
-
-export const triggerStkPush = async (phoneNumber, amount) => {
-  const token = await getAccessToken();
-  const date = new Date();
-  const timestamp = date.toISOString().replace(/[^0-9]/g, '').slice(0, 14);
-
-  const password = Buffer.from(
-    `${process.env.MPESA_SHORTCODE}${process.env.MPESA_PASSKEY}${timestamp}`
-  ).toString('base64');
-
-  let formattedPhone = phoneNumber.replace(/\+/g, '');
-  if (formattedPhone.startsWith('0')) {
-    formattedPhone = `254${formattedPhone.slice(1)}`;
-  }
-
-  // --- SECURITY UPDATE: Append the secret to the URL ---
-  // Safaricom will return this exact URL to us.
-  const secureCallbackUrl = `${process.env.MPESA_CALLBACK_URL}?secret=${process.env.MPESA_CALLBACK_SECRET}`;
-
-  const payload = {
-    BusinessShortCode: process.env.MPESA_SHORTCODE,
-    Password: password,
-    Timestamp: timestamp,
-    TransactionType: 'CustomerPayBillOnline',
-    Amount: Math.floor(amount),
-    PartyA: formattedPhone,
-    PartyB: process.env.MPESA_SHORTCODE,
-    PhoneNumber: formattedPhone,
-    CallBackURL: secureCallbackUrl, // <--- Using the secure URL
-    AccountReference: 'LogisticsApp',
-    TransactionDesc: 'Shipment Payment'
+      try {
+        const token = await accessToken();
+        const Timestamp = nairobiTimestamp(new Date());
+        const callback = new URL(config.MPESA_CALLBACK_URL);
+        callback.searchParams.set('secret', config.MPESA_CALLBACK_SECRET);
+        const { data } = await http.post(
+          `${baseURL}/mpesa/stkpush/v1/processrequest`,
+          {
+            BusinessShortCode: config.MPESA_SHORTCODE,
+            Password: Buffer.from(`${config.MPESA_SHORTCODE}${config.MPESA_PASSKEY}${Timestamp}`).toString('base64'),
+            Timestamp,
+            TransactionType: 'CustomerPayBillOnline',
+            Amount: amount,
+            PartyA: phoneNumber,
+            PartyB: config.MPESA_SHORTCODE,
+            PhoneNumber: phoneNumber,
+            CallBackURL: callback.toString(),
+            AccountReference: reference.slice(0, 12),
+            TransactionDesc: 'Shipment',
+          },
+          { headers: { Authorization: `Bearer ${token}` }, timeout: 20_000 },
+        );
+        if (data.ResponseCode !== '0') throw Object.assign(new Error('STK push rejected'), { response: { data } });
+        return data;
+      } catch (error) {
+        logger.warn('mpesa stk push failed', { status: error.response?.status, code: error.response?.data?.errorCode ?? error.code });
+        throw new ApiError(502, 'MPESA_UNAVAILABLE', 'M-Pesa could not start the payment. Check the number and try again.');
+      }
+    },
   };
-
-  try {
-    const response = await axios.post(
-      `${getBaseUrl()}/mpesa/stkpush/v1/processrequest`,
-      payload,
-      { headers: { Authorization: `Bearer ${token}` } }
-    );
-    return response.data;
-  } catch (error) {
-    throw error.response ? error.response.data : error;
-  }
-};
+}

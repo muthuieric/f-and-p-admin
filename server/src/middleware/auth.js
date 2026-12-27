@@ -1,0 +1,41 @@
+import { clerkClient, verifyToken } from '@clerk/express';
+import { TtlCache } from '../lib/cache.js';
+import { forbidden, unauthorized } from '../lib/errors.js';
+
+const ROLES = new Set(['admin', 'driver']);
+
+/** Verifies a Clerk session token and returns { userId, role }, or null. */
+export function createClerkAuthenticator(secretKey) {
+  const roles = new TtlCache({ max: 5000 });
+  return async function authenticateToken(token) {
+    if (!token) return null;
+    let claims;
+    try {
+      claims = await verifyToken(token, { secretKey });
+    } catch {
+      return null;
+    }
+    // The role is normally a custom session claim. If the Clerk session token is
+    // not customised, read it from the user's public metadata instead.
+    let role = claims.metadata?.role;
+    if (claims.metadata === undefined) {
+      role = await roles.wrap(claims.sub, 60_000, async () => (await clerkClient.users.getUser(claims.sub)).publicMetadata?.role);
+    }
+    return { userId: claims.sub, role: ROLES.has(role) ? role : 'customer' };
+  };
+}
+
+export function bearerToken(req) {
+  return /^Bearer (.+)$/i.exec(req.get('authorization') ?? '')?.[1] ?? null;
+}
+
+/** requireRole() accepts any signed-in user; requireRole('admin') only admins. */
+export function createRequireRole(authenticateToken) {
+  return (...allowed) => async (req, _res, next) => {
+    const actor = await authenticateToken(bearerToken(req));
+    if (!actor) throw unauthorized();
+    if (allowed.length && !allowed.includes(actor.role)) throw forbidden();
+    req.actor = actor;
+    next();
+  };
+}
