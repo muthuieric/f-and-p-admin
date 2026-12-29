@@ -21,7 +21,7 @@ const panel = "rounded-2xl bg-white p-5";
 function Attention({ waiting, failed, query, className }: { waiting: number; failed: number; query: string; className?: string }) {
   return (
     <section aria-label="Needs attention" className={cn("flex flex-col rounded-2xl bg-ink p-6 text-white", className)}>
-      <Link href="/shipments?status=Pending&driverId=unassigned" className="group flex flex-1 flex-col rounded-lg focus-visible:outline-white">
+      <Link href="/shipments?status=Open&driverId=unassigned" className="group flex flex-1 flex-col rounded-lg focus-visible:outline-white">
         <span className={cn("font-display block text-[9rem]/[0.8] tabular-nums", waiting > 0 && "text-brand")}>{waiting.toLocaleString("en-KE")}</span>
         <span className="mt-5 text-lg font-semibold">{waiting ? "waiting for a driver" : "Every shipment has a driver"}</span>
         {waiting > 0 && (

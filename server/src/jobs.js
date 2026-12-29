@@ -15,6 +15,18 @@ export async function purgeLocations(prisma, days) {
   }
 }
 
+/**
+ * Forgets exact points of finished deliveries. They show where people live, and
+ * Google's terms allow its coordinates to be kept for 30 days at most.
+ */
+export const forgetPoints = (prisma, days = 30) =>
+  prisma.$executeRaw`UPDATE "Shipment" SET "pickupLat" = NULL, "pickupLng" = NULL, "destLat" = NULL, "destLng" = NULL
+    WHERE "status" IN ('Delivered', 'Failed') AND "updatedAt" < ${utc(new Date(Date.now() - days * 86_400_000))} AND ("destLat" IS NOT NULL OR "pickupLat" IS NOT NULL)`;
+
+/** The same limit for saved addresses, which otherwise keep their point. The text stays. */
+export const forgetGooglePoints = (prisma, days = 30) =>
+  prisma.savedAddress.updateMany({ where: { createdAt: { lt: new Date(Date.now() - days * 86_400_000) }, lat: { not: null } }, data: { lat: null, lng: null } });
+
 /** Starts the background work. Returns a function that stops it. */
 export function startJobs({ prisma, config, payments }) {
   const every = (ms, name, run) => {
@@ -36,6 +48,8 @@ export function startJobs({ prisma, config, payments }) {
     every(3_600_000, 'idempotency purge', () => purgeIdempotencyKeys(prisma)),
     every(6 * 3_600_000, 'location purge', async () => {
       const deleted = await purgeLocations(prisma, config.LOCATION_RETENTION_DAYS);
+      await forgetPoints(prisma);
+      if (config.GOOGLE_MAPS_API_KEY) await forgetGooglePoints(prisma);
       if (deleted) logger.info('old positions deleted', { deleted });
     }),
   ];

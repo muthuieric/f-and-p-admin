@@ -20,7 +20,18 @@ model Customer {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  // Monthly account: book now, pay one invoice later. Dispatch switches it on.
+  accountEnabled Boolean @default(false)
+  accountLimit   Int? // Most that may be unpaid at once, in KES
+
   shipments Shipment[]
+  addresses SavedAddress[]
+  payouts   Payout[]
+  invoices  Invoice[]
+  claims    Claim[]
+  apiKeys   ApiKey[]
+
+  @@index([createdAt, id])
 }
 
 model Shipment {
@@ -46,7 +57,7 @@ model Shipment {
   specialInstructions String?  // Gate codes, fragility, etc.
   
   // --- Payment Configuration ---
-  paymentMethod       String?  @default("Prepaid") // 'Prepaid' or 'COD'
+  paymentMethod       String?  @default("Prepaid") // 'Prepaid', 'COD', 'Account' (monthly invoice) or 'Deduct' (taken from goodsAmount)
 
   // --- Payment Tracking (SECURE AUDIT FIELDS) ---
   paymentStatus       String   @default("Pending") // 'Pending', 'Paid', 'Failed'
@@ -91,6 +102,42 @@ model Shipment {
 
   payments        Payment[]
 
+  // --- Agreed times ---
+  pickupFrom      DateTime?
+  pickupTo        DateTime?
+  deliverFrom     DateTime?
+  deliverTo       DateTime?
+
+  // --- Failed deliveries ---
+  failedFrom      String?   // The status before it failed, which says where the package is
+  retries         Int       @default(0)
+  returnOfId      String?   @unique // Set on the shipment that takes a package back
+  returnOf        Shipment? @relation("Return", fields: [returnOfId], references: [id])
+  returnedBy      Shipment? @relation("Return")
+  pinnedByReceiver Boolean  @default(false)
+
+  // --- Money collected for the shop, separate from our own price ---
+  goodsAmount     Int?
+  goodsStatus     String    @default("None") // None, Pending, Paid, Failed
+  goodsReceipt    String?
+  goodsPaidAt     DateTime?
+  payoutId        String?
+  payout          Payout?   @relation(fields: [payoutId], references: [id])
+
+  declaredValue   Int?
+  reference       String?   // The shop's own order number
+  invoiceId       String?
+  invoice         Invoice?  @relation(fields: [invoiceId], references: [id])
+  claim           Claim?
+
+  riderPay        Int?      // What the rider earned, fixed when the job is delivered
+  rating          Int?
+  ratingComment   String?
+  ratedAt         DateTime?
+
+  @@index([payoutId])
+  @@index([invoiceId])
+  @@index([driverId, deliveredAt])
   @@index([createdAt, id])
   @@index([status, createdAt, id])
   @@index([driverId, createdAt, id])
@@ -174,6 +221,88 @@ model Location {
   @@index([createdAt])
 }
 
+model SavedAddress {
+  id         String   @id @default(cuid())
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  name       String
+  phone      String?
+  address    String
+  lat        Float?
+  lng        Float?
+  createdAt  DateTime @default(now())
+
+  @@index([customerId, createdAt, id])
+}
+
+// Money collected for a shop and sent on to it. Recorded after it was sent.
+model Payout {
+  id         String     @id @default(cuid())
+  customerId String
+  customer   Customer   @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  amount     Int        // What the shop received
+  fees       Int        // Our price, where it was taken from the money
+  count      Int
+  reference  String     // The M-Pesa or bank reference
+  createdBy  String?
+  createdAt  DateTime   @default(now())
+  shipments  Shipment[]
+
+  @@index([createdAt, id])
+  @@index([customerId, createdAt, id])
+}
+
+model Invoice {
+  id         String     @id @default(cuid())
+  number     String     @unique
+  customerId String
+  customer   Customer   @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  month      String     // YYYY-MM in Nairobi
+  total      Int
+  count      Int
+  status     String     @default("Unpaid") // Unpaid, Paid
+  reference  String?
+  paidAt     DateTime?
+  createdAt  DateTime   @default(now())
+  shipments  Shipment[]
+
+  @@unique([customerId, month])
+  @@index([createdAt, id])
+}
+
+// A lost or damaged package
+model Claim {
+  id             String    @id @default(cuid())
+  shipmentId     String    @unique
+  shipment       Shipment  @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
+  customerId     String
+  customer       Customer  @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  type           String    // Lost, Damaged, Other
+  amount         Int
+  description    String
+  status         String    @default("Open") // Open, Approved, Rejected
+  approvedAmount Int?
+  reply          String?
+  createdAt      DateTime  @default(now())
+  resolvedAt     DateTime?
+
+  @@index([createdAt, id])
+}
+
+// Lets a shop's website book by itself. Only a hash is stored.
+model ApiKey {
+  id         String    @id @default(cuid())
+  customerId String
+  customer   Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  name       String
+  hint       String    // The last characters, to tell keys apart
+  hash       String    @unique
+  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([customerId])
+}
+
 // Choices that dispatch makes in the web console, e.g. prices
 model Setting {
   key       String   @id
@@ -199,6 +328,8 @@ model Payment {
   initiatedBy       String?   // Clerk user id, used to route the live update
   createdAt         DateTime  @default(now())
   completedAt       DateTime?
+  purpose           String    @default("fee") // fee, goods or both
+  goodsPart         Int       @default(0) // How much of the amount belongs to the shop
   checks            Int       @default(0) // Times M-Pesa was asked about an unanswered prompt
   checkedAt         DateTime?
 

@@ -7,8 +7,9 @@ import { AddressInput, useDebounced, type Address } from "@/components/map/Addre
 import { Textarea } from "@/components/ui/textarea";
 import { useQuote } from "@/hooks/use-quote";
 import { formatMoney } from "@/lib/format";
+import { METHOD_LABELS } from "@/lib/payment-methods";
 import { SHIPMENT_STATUSES } from "@/lib/status";
-import type { DriverOption, Shipment } from "@/types";
+import type { DriverOption, PaymentMethod, Shipment } from "@/types";
 
 const PACKAGE_TYPES = ["Parcel", "Box", "Document", "Fragile"];
 
@@ -25,7 +26,7 @@ const toForm = (s?: Shipment) => ({
   specialInstructions: s?.specialInstructions ?? "",
   driverId: s?.driverId ?? "unassigned",
   status: s?.status ?? "Pending",
-  paymentMethod: s?.paymentMethod ?? "Prepaid",
+  paymentMethod: (s?.paymentMethod ?? "Prepaid") as PaymentMethod,
   amountDue: s?.amountDue != null ? String(Number(s.amountDue)) : "",
 });
 
@@ -92,7 +93,7 @@ export function ShipmentForm({ open, shipment, drivers, onClose, onSave }: { ope
             <h3 className={legend}>Package and payment</h3>
             <SelectField label="Type" value={form.packageType} onChange={set("packageType")} options={toOptions(PACKAGE_TYPES.includes(form.packageType) ? PACKAGE_TYPES : [...PACKAGE_TYPES, form.packageType])} />
             <TextField label="Weight" placeholder="5 kg" maxLength={40} value={form.weight} onChange={set("weight")} />
-            <SelectField label="Payment" value={form.paymentMethod} onChange={(v) => set("paymentMethod")(v as "Prepaid" | "COD")} options={[{ value: "Prepaid", label: "Prepaid (M-Pesa)" }, { value: "COD", label: "Pay on delivery" }]} />
+            <SelectField label="Payment" value={form.paymentMethod} onChange={(v) => set("paymentMethod")(v as PaymentMethod)} options={(["Prepaid", "COD", ...(shipment?.paymentMethod === "Account" || shipment?.paymentMethod === "Deduct" ? [shipment.paymentMethod] : [])] as PaymentMethod[]).map((m) => ({ value: m, label: METHOD_LABELS[m] }))} />
             <TextField label="Price (KES)" type="number" inputMode="numeric" min={1} max={250000} step={1} hint={priceHint} value={form.amountDue} onChange={set("amountDue")} error={fieldError(error, "amountDue")} />
             <Field label="Instructions for the rider" className="sm:col-span-2">
               {(field) => <Textarea {...field} maxLength={1000} value={form.specialInstructions} onChange={(e) => set("specialInstructions")(e.target.value)} />}

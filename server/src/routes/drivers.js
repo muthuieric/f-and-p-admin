@@ -10,7 +10,7 @@ import { RIDER_FIELDS } from '../services/shipments.js';
 const ACTIVE = ['Pending', 'Collected', 'Warehouse', 'In Transit'];
 const contains = (fields, q) => (q ? { OR: fields.map((f) => ({ [f]: { contains: q, mode: 'insensitive' } })) } : {});
 
-export function driversRouter({ prisma, requireRole, idempotent, limiters, drivers, shipments, payments, alerts, cache }) {
+export function driversRouter({ prisma, requireRole, idempotent, limiters, drivers, shipments, payments, alerts, riderPay, cache }) {
   const router = Router();
   const admin = requireRole('admin');
   const rider = requireRole('driver');
@@ -39,8 +39,12 @@ export function driversRouter({ prisma, requireRole, idempotent, limiters, drive
   router.post('/initiate-payment', rider, limiters.payments, idempotent, async (req, res) => {
     const { shipmentId, phoneNumber } = schemas.paymentRequest.parse(req.body);
     const shipment = await shipments.forRider(shipmentId, await drivers.current(req.actor));
-    const result = await payments.requestPayment(req, shipment, phoneNumber);
+    const result = await payments.requestPayment(req, shipment, phoneNumber, { collectGoods: true });
     res.json({ success: true, message: 'Prompt sent', ...result });
+  });
+
+  router.get('/earnings', rider, async (req, res) => {
+    res.json(await riderPay.earnings((await drivers.current(req.actor)).id));
   });
 
   // Not idempotent(): both can be repeated without harm

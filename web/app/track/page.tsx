@@ -4,6 +4,7 @@ import { Search } from "lucide-react";
 import { Suspense, useState, type FormEvent } from "react";
 import { Skyline } from "@/components/brand/Illustrations";
 import { EmptyState, ErrorState, Skeleton, StatusBadge } from "@/components/common/states";
+import { ReceiverPanel } from "@/components/track/ReceiverPanel";
 import { applyLocation, isStale, type LocationEvent } from "@/components/map/fleet";
 import { MapView } from "@/components/map/MapProvider";
 import type { MapMarker } from "@/components/map/types";
@@ -13,6 +14,7 @@ import { useNow } from "@/hooks/use-now";
 import { useApi } from "@/lib/api";
 import { formatAgo, formatDateTime, formatDistance, formatDuration } from "@/lib/format";
 import { useRealtime } from "@/lib/realtime";
+import { formatWindow } from "@/lib/slots";
 import { cn } from "@/lib/utils";
 import type { LatLng, RiderPosition, RoutePlan, ShipmentStatus } from "@/types";
 
@@ -25,6 +27,8 @@ interface Tracking {
   createdAt: string;
   updatedAt: string;
   arrivedAt: string | null;
+  deliverFrom: string | null;
+  deliverTo: string | null;
   deliveredAt: string | null;
   destinationPoint: LatLng | null;
   rider: RiderPosition | null;
@@ -45,7 +49,7 @@ function headline(s: Tracking, live: boolean) {
   return { Pending: "Waiting for pickup", Collected: "Collected from the sender", Warehouse: "At our warehouse" }[s.status];
 }
 
-function Result({ number }: { number: string }) {
+function Result({ number, receiverKey }: { number: string; receiverKey: string }) {
   const path = `/track/${encodeURIComponent(number)}`;
   const { data: s, error, isLoading, mutate } = useApi<Tracking>(path, {
     refreshInterval: (latest) => (latest?.status === "In Transit" ? 20_000 : 0),
@@ -81,7 +85,10 @@ function Result({ number }: { number: string }) {
     ...(s.rider ? [{ id: "rider", kind: "rider" as const, position: s.rider, heading: s.rider.heading, stale: !live, label: `Rider, ${formatAgo(s.rider.recordedAt, now)}` }] : []),
   ];
 
+  const planned = !["Delivered", "Failed"].includes(s.status) ? formatWindow(s.deliverFrom, s.deliverTo) : null;
   return (
+    <>
+    {receiverKey && <ReceiverPanel number={s.trackingNumber} receiverKey={receiverKey} onChange={() => void mutate()} />}
     <article className={cn("grid overflow-hidden rounded-3xl bg-white", showMap && "lg:grid-cols-[25rem_1fr]")}>
       <div className="flex flex-col p-6 sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -95,6 +102,7 @@ function Result({ number }: { number: string }) {
             To {s.destination}
             {s.route && live && !s.arrivedAt && `, ${formatDistance(s.route.distanceM)} to go`}
           </p>
+          {planned && <p className="mt-2 font-semibold">Planned for {planned}</p>}
         </div>
         {step >= 0 && (
           <ol className={cn("mt-8", !showMap && "sm:grid sm:grid-cols-5")}>
@@ -130,6 +138,7 @@ function Result({ number }: { number: string }) {
         </div>
       )}
     </article>
+    </>
   );
 }
 
@@ -139,7 +148,7 @@ function Track() {
   const [text, setText] = useState(number);
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    url.set({ number: text.trim().toUpperCase() });
+    url.set({ number: text.trim().toUpperCase(), key: null });
   };
   return (
     <>
@@ -157,7 +166,7 @@ function Track() {
       </div>
       {number && (
         <div className="relative mx-auto -mt-12 w-full max-w-7xl px-4 pb-12 sm:px-6 lg:px-8">
-          <Result key={number} number={number} />
+          <Result key={number} number={number} receiverKey={url.get("key")} />
         </div>
       )}
     </>

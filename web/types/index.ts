@@ -72,9 +72,11 @@ export interface Report {
   late: number;
   lateHours: number;
   collected: number;
+  goodsCollected: number;
+  riderPay: number;
   payments: number;
   paymentsToCheck: number;
-  riders: { id: string | null; name: string | null; delivered: number; failed: number; late: number; averageMinutes: number | null }[];
+  riders: { id: string | null; name: string | null; delivered: number; failed: number; late: number; pay: number; rating: number | null; averageMinutes: number | null }[];
   reasons: { reason: string; count: number }[];
 }
 
@@ -112,7 +114,28 @@ export interface Shipment {
   packageType?: string | null;
   weight?: string | null;
   specialInstructions?: string | null;
-  paymentMethod?: "Prepaid" | "COD" | null;
+  paymentMethod?: PaymentMethod | null;
+  pickupFrom?: string | null;
+  pickupTo?: string | null;
+  deliverFrom?: string | null;
+  deliverTo?: string | null;
+  /** The status before it failed */
+  failedFrom?: ShipmentStatus | null;
+  retries?: number;
+  returnOfId?: string | null;
+  returnedBy?: { trackingNumber: string } | null;
+  pinnedByReceiver?: boolean;
+  /** Money the rider collects for the shop */
+  goodsAmount?: number | null;
+  goodsStatus?: "None" | "Pending" | "Paid" | "Failed";
+  goodsReceipt?: string | null;
+  declaredValue?: number | null;
+  reference?: string | null;
+  rating?: number | null;
+  ratingComment?: string | null;
+  riderPay?: number | null;
+  paidAt?: string | null;
+  claim?: { status: ClaimStatus } | null;
   paymentStatus: PaymentStatus;
   amountDue?: string | null;
   amountPaid?: string | null;
@@ -132,6 +155,92 @@ export interface Shipment {
   deliveryCode?: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export type PaymentMethod = "Prepaid" | "COD" | "Account" | "Deduct";
+export type ClaimStatus = "Open" | "Approved" | "Rejected";
+
+export interface Account {
+  shopName: string;
+  phone: string | null;
+  email: string;
+  accountEnabled: boolean;
+  accountLimit: number | null;
+  owed: number;
+  options: { account: boolean; goods: boolean };
+}
+export interface SavedAddress {
+  id: string;
+  name: string;
+  phone: string | null;
+  address: string;
+  lat: number | null;
+  lng: number | null;
+}
+export interface Shop {
+  id: string;
+  shopName: string;
+  phone: string | null;
+}
+export interface Customer extends Shop {
+  email: string;
+  accountEnabled: boolean;
+  accountLimit: number | null;
+  createdAt: string;
+  _count: { shipments: number };
+}
+export interface PayoutDue extends Shop {
+  amount: number;
+  shipments: { id: string; trackingNumber: string; reference: string | null; deliveredAt: string; amount: number }[];
+}
+export interface Payout {
+  id: string;
+  amount: number;
+  fees: number;
+  count: number;
+  reference: string;
+  createdAt: string;
+  customer?: Shop;
+}
+export interface Invoice {
+  id: string;
+  number: string;
+  month: string;
+  total: number;
+  count: number;
+  status: "Unpaid" | "Paid";
+  reference: string | null;
+  paidAt: string | null;
+  createdAt: string;
+  customer?: Shop;
+}
+export interface InvoiceDetail extends Invoice {
+  customer: Shop;
+  shipments: Pick<Shipment, "trackingNumber" | "receiverName" | "destination" | "amountDue" | "deliveredAt">[];
+}
+export interface Claim {
+  id: string;
+  shipmentId: string;
+  type: "Lost" | "Damaged" | "Other";
+  amount: number;
+  description: string;
+  status: ClaimStatus;
+  approvedAmount: number | null;
+  reply: string | null;
+  createdAt: string;
+  customer?: Shop;
+  shipment: { trackingNumber: string; receiverName?: string; declaredValue?: number | null; status?: ShipmentStatus };
+}
+export interface ApiKey {
+  id: string;
+  name: string;
+  hint: string;
+  lastUsedAt: string | null;
+  createdAt: string;
+}
+export interface RiderPayRules {
+  enabled: boolean;
+  perDelivery: number;
 }
 
 export interface Payment {

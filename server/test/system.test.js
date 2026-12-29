@@ -237,7 +237,7 @@ describe('reports', () => {
     await pay({ checkoutRequestId: '2', status: 'Mismatch', amountPaid: 1 });
     const { body } = await as(ADMIN).get('/api/reports?from=2026-06-01&to=2026-06-02');
     assert.deepEqual([body.booked, body.delivered, body.failed, body.late, body.collected, body.paymentsToCheck], [4, 2, 1, 1, 100, 1]);
-    assert.deepEqual(body.riders, [{ id: d.id, name: 'Driver 1', delivered: 2, failed: 1, late: 1, averageMinutes: 105 }]);
+    assert.deepEqual(body.riders, [{ id: d.id, name: 'Driver 1', delivered: 2, failed: 1, late: 1, pay: 0, rating: null, averageMinutes: 105 }]);
     assert.deepEqual(body.reasons, [{ reason: 'Gate locked', count: 1 }]);
     assert.equal((await as(ADMIN).get('/api/reports?from=2026-06-02&to=2026-06-01')).status, 400);
   });

@@ -1,7 +1,7 @@
 "use client";
 
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { Camera, FileSignature, Pencil, Phone, Printer, Trash2, X } from "lucide-react";
+import { Camera, FileSignature, Pencil, Phone, Printer, Trash2, Undo2, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { AuditTrail } from "@/components/common/AuditTrail";
@@ -12,6 +12,8 @@ import { SuggestedDrivers } from "@/components/shipments/SuggestedDrivers";
 import { Button } from "@/components/ui/button";
 import { useApi } from "@/lib/api";
 import { formatDateTime, formatMoney } from "@/lib/format";
+import { METHOD_LABELS } from "@/lib/payment-methods";
+import { formatWindow } from "@/lib/slots";
 import { SHIPMENT_STATUSES } from "@/lib/status";
 import type { DriverOption, Shipment } from "@/types";
 
@@ -46,9 +48,10 @@ interface Props {
   onEdit: (s: Shipment) => void;
   onDelete: (s: Shipment) => void;
   onQuickUpdate: (s: Shipment, change: Partial<Shipment>) => void;
+  onReturn: (s: Shipment) => void;
 }
 
-export function ShipmentDrawer({ id, preview, drivers, onClose, onEdit, onDelete, onQuickUpdate }: Props) {
+export function ShipmentDrawer({ id, preview, drivers, onClose, onEdit, onDelete, onQuickUpdate, onReturn }: Props) {
   const { data, error, mutate } = useApi<Shipment>(id ? `/shipments/${id}` : null);
   // The table row has any optimistic change; the full record has the extra fields
   const s = data && preview ? { ...data, status: preview.status, driverId: preview.driverId } : data ?? preview;
@@ -108,7 +111,10 @@ export function ShipmentDrawer({ id, preview, drivers, onClose, onEdit, onDelete
                 </div>
                 {!s.driverId && s.status !== "Delivered" && s.status !== "Failed" && <SuggestedDrivers shipmentId={s.id} onChoose={(driverId) => onQuickUpdate(s, { driverId })} />}
                 {s.status === "Failed" && (
-                  <p className="border-t border-red-300 bg-red-50 px-5 py-3 text-sm font-medium text-red-950">Delivery failed: {s.failureReason ?? "no reason given"}</p>
+                  <div className="border-t border-red-300 bg-red-50 px-5 py-3 text-sm font-medium text-red-950">
+                    <p>Delivery failed: {s.failureReason ?? "no reason given"}</p>
+                    {!s.returnOfId && s.failedFrom !== "Pending" && <Button variant="outline" size="sm" className="mt-2" onClick={() => onReturn(s)}><Undo2 /> Return to sender</Button>}
+                  </div>
                 )}
                 {s.deliveryCode && (
                   <div className="border-t border-stone-200 px-5 py-3 text-sm text-stone-700">
@@ -121,13 +127,17 @@ export function ShipmentDrawer({ id, preview, drivers, onClose, onEdit, onDelete
                     <Row label="Sender">{s.senderName || s.sender}</Row>
                     <Row label="Phone"><PhoneLink phone={s.senderPhone} /></Row>
                     <Row label="Address">{s.pickupAddress || "Not given"}</Row>
+                    {s.pickupFrom && <Row label="Agreed time">{formatWindow(s.pickupFrom, s.pickupTo)}</Row>}
                   </dl>
                 </Section>
                 <Section title="Delivery">
                   <dl>
                     <Row label="Receiver">{s.receiverName}</Row>
                     <Row label="Phone"><PhoneLink phone={s.receiverPhone} /></Row>
-                    <Row label="Address">{s.destination}</Row>
+                    <Row label="Address">{s.destination}{s.pinnedByReceiver && <span className="block text-emerald-800">Pinned by the receiver</span>}</Row>
+                    {s.deliverFrom && <Row label="Agreed time">{formatWindow(s.deliverFrom, s.deliverTo)}</Row>}
+                    {(s.retries ?? 0) > 0 && <Row label="Extra attempts">{s.retries}</Row>}
+                    {s.rating != null && <Row label="Rating">{s.rating} of 5{s.ratingComment && <span className="block font-normal text-stone-700">{s.ratingComment}</span>}</Row>}
                     {s.arrivedAt && <Row label="Rider arrived">{formatDateTime(s.arrivedAt)}</Row>}
                     {s.deliveredAt && <Row label="Delivered">{formatDateTime(s.deliveredAt)}</Row>}
                     {s.receivedBy && <Row label="Left with">{s.receivedBy}</Row>}
@@ -152,10 +162,13 @@ export function ShipmentDrawer({ id, preview, drivers, onClose, onEdit, onDelete
                   <dl>
                     <Row label="Package">{[s.packageType, s.weight].filter(Boolean).join(", ") || "Not given"}</Row>
                     {s.specialInstructions && <Row label="Instructions">{s.specialInstructions}</Row>}
+                    {s.reference && <Row label="Shop's order">{s.reference}</Row>}
+                    {s.declaredValue != null && <Row label="Value">{formatMoney(s.declaredValue)}</Row>}
+                    {s.goodsAmount != null && <Row label="Collect for shop"><span className="flex flex-wrap items-center gap-2">{formatMoney(s.goodsAmount)} <StatusBadge status={s.goodsStatus === "None" ? "Unpaid" : s.goodsStatus ?? "Unpaid"} /></span></Row>}
                     <Row label="Price">{formatMoney(s.amountDue)}</Row>
                     <Row label="Payment">
                       <span className="flex flex-wrap items-center gap-2">
-                        {s.paymentMethod === "COD" ? "Pay on delivery" : "Prepaid"} <StatusBadge status={s.paymentStatus} />
+                        {METHOD_LABELS[s.paymentMethod ?? "Prepaid"]} <StatusBadge status={s.paymentStatus} />
                       </span>
                     </Row>
                     {s.mpesaReceipt && <Row label="M-Pesa receipt"><span className="font-mono">{s.mpesaReceipt}</span></Row>}

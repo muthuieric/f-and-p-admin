@@ -40,8 +40,8 @@ function Results({ r }: { r: Report }) {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Total label="Delivered" value={r.delivered.toLocaleString("en-KE")} note={`${r.booked.toLocaleString("en-KE")} booked in this period`} />
         <Total label="Success rate" value={share(r.delivered, finished)} note={`${r.failed.toLocaleString("en-KE")} failed`} />
-        <Total label={`Took longer than ${r.lateHours} hours`} value={r.late.toLocaleString("en-KE")} note={r.delivered ? `${share(r.late, r.delivered)} of deliveries` : undefined} />
-        <Total label="Collected by M-Pesa" value={formatMoney(r.collected)} note={r.paymentsToCheck ? <Link href="/payments?status=Check" className="font-semibold text-brand-strong underline">{r.paymentsToCheck} to check</Link> : `${r.payments.toLocaleString("en-KE")} payments`} />
+        <Total label="Late" value={r.late.toLocaleString("en-KE")} note={`After the agreed time, or ${r.lateHours} hours if none`} />
+        <Total label="Our income by M-Pesa" value={formatMoney(r.collected)} note={r.paymentsToCheck ? <Link href="/payments?status=Check" className="font-semibold text-brand-strong underline">{r.paymentsToCheck} to check</Link> : r.goodsCollected ? `And ${formatMoney(r.goodsCollected)} for shops` : `${r.payments.toLocaleString("en-KE")} payments`} />
       </div>
       <div className="grid gap-4 xl:grid-cols-[1fr_22rem]">
         <Panel title="Riders">
@@ -49,7 +49,7 @@ function Results({ r }: { r: Report }) {
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="border-b border-stone-200 text-left text-xs text-stone-700">
-                  <tr>{["Rider", "Delivered", "Failed", "Late", "Average time"].map((h, i) => <th key={h} scope="col" className={cn("whitespace-nowrap py-2 pr-4 font-semibold", i > 0 && "text-right")}>{h}</th>)}</tr>
+                  <tr>{["Rider", "Delivered", "Failed", "Late", "Average time", "Rating", "Pay"].map((h, i) => <th key={h} scope="col" className={cn("whitespace-nowrap py-2 pr-4 font-semibold", i > 0 && "text-right")}>{h}</th>)}</tr>
                 </thead>
                 <tbody className="divide-y divide-stone-200">
                   {r.riders.map((x) => (
@@ -57,6 +57,8 @@ function Results({ r }: { r: Report }) {
                       <th scope="row" className="py-3 pr-4 text-left font-semibold">{x.name ?? "No rider"}</th>
                       {[x.delivered, x.failed, x.late].map((n, i) => <td key={i} className="py-3 pr-4 text-right tabular-nums">{n.toLocaleString("en-KE")}</td>)}
                       <td className="whitespace-nowrap py-3 pr-4 text-right tabular-nums">{x.averageMinutes == null ? "Not known" : formatDuration(x.averageMinutes * 60)}</td>
+                      <td className="py-3 pr-4 text-right tabular-nums">{x.rating ?? "None"}</td>
+                      <td className="whitespace-nowrap py-3 pr-4 text-right tabular-nums">{x.pay ? formatMoney(x.pay) : "None"}</td>
                     </tr>
                   ))}
                 </tbody>

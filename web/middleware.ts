@@ -5,6 +5,7 @@ const isPublicRoute = createRouteMatcher(["/", "/sign-in(.*)", "/sign-up(.*)", "
 const isAdminRoute = createRouteMatcher([
   "/dashboard(.*)", "/shipments(.*)", "/drivers(.*)", "/vehicles(.*)", "/routes(.*)",
   "/payments(.*)", "/audit(.*)", "/user-management(.*)", "/live-map(.*)", "/reports(.*)", "/pricing(.*)",
+  "/customers(.*)", "/payouts(.*)", "/invoices(.*)", "/claims(.*)",
 ]);
 const isCustomerRoute = createRouteMatcher(["/portal(.*)", "/payment(.*)"]);
 
@@ -13,6 +14,9 @@ const socket = `${api.protocol === "https:" ? "wss" : "ws"}://${api.host}`;
 
 // Error alerts, if they are set up
 const sentry = process.env.NEXT_PUBLIC_SENTRY_DSN ? [new URL(process.env.NEXT_PUBLIC_SENTRY_DSN).origin] : [];
+
+// Google Maps, only when it is in use
+const google = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ? ["https://*.googleapis.com", "https://*.gstatic.com"] : [];
 
 export default clerkMiddleware(
   async (auth, req) => {
@@ -32,8 +36,12 @@ export default clerkMiddleware(
     // Clerk adds the hosts it needs; these are ours
     contentSecurityPolicy: {
       directives: {
-        "connect-src": [api.origin, socket, ...sentry],
-        "img-src": ["data:", "blob:", "https://tile.openstreetmap.org", "https://api.mapbox.com", "https://ik.imagekit.io"],
+        "connect-src": [api.origin, socket, ...sentry, ...google],
+        "img-src": ["data:", "blob:", "https://tile.openstreetmap.org", "https://api.mapbox.com", "https://ik.imagekit.io", ...google],
+        ...(google.length && {
+          "script-src": ["https://maps.googleapis.com", "https://maps.gstatic.com"],
+          "font-src": ["'self'", "https://fonts.gstatic.com"],
+        }),
         "object-src": ["'none'"],
         "base-uri": ["'self'"],
         "frame-ancestors": ["'none'"],

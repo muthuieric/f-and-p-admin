@@ -1,11 +1,27 @@
 import { Router } from 'express';
 import { notFound } from '../lib/errors.js';
 import { publicCache } from '../middleware/context.js';
+import * as schemas from '../schemas.js';
 import { TRACKING_NUMBER } from '../realtime.js';
 
 /** Public: anyone with the number can call this, so no names, phones or pickup address. */
-export function trackRouter({ prisma, cache, limiters, geocoder }) {
+export function trackRouter({ prisma, cache, limiters, geocoder, receiver }) {
   const router = Router();
+
+  // Only for the person who was texted the link, which carries a key
+  const number = (req) => req.params.trackingNumber.trim().toUpperCase();
+  router.get('/:trackingNumber/receiver', limiters.tracking, async (req, res) => {
+    res.json(await receiver.view(number(req), req.query.key));
+  });
+  router.post('/:trackingNumber/pin', limiters.tracking, async (req, res) => {
+    res.json(await receiver.pin(req, number(req), schemas.receiverPin.parse(req.body)));
+  });
+  router.post('/:trackingNumber/retry', limiters.tracking, async (req, res) => {
+    res.json(await receiver.retry(req, number(req), schemas.receiverRetry.parse(req.body)));
+  });
+  router.post('/:trackingNumber/rating', limiters.tracking, async (req, res) => {
+    res.json(await receiver.rate(req, number(req), schemas.receiverRating.parse(req.body)));
+  });
 
   router.get('/:trackingNumber', limiters.tracking, publicCache(5, 30), async (req, res) => {
     const trackingNumber = req.params.trackingNumber.trim().toUpperCase();
@@ -34,6 +50,8 @@ export function trackRouter({ prisma, cache, limiters, geocoder }) {
         createdAt: s.createdAt,
         updatedAt: s.updatedAt,
         arrivedAt: s.arrivedAt,
+        deliverFrom: s.deliverFrom,
+        deliverTo: s.deliverTo,
         deliveredAt: s.deliveredAt,
         delivered: s.status === 'Delivered',
         destinationPoint: moving ? destinationPoint : null,

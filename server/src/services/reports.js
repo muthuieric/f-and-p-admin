@@ -14,12 +14,14 @@ export async function buildReport(prisma, { start, end }, lateHours) {
   // Failed shipments have no time of their own; the last change is the closest there is
   const finished = Prisma.sql`((s."status" = 'Delivered' AND s."deliveredAt" >= ${utc(start)} AND s."deliveredAt" < ${utc(end)})
     OR (s."status" = 'Failed' AND s."updatedAt" >= ${utc(start)} AND s."updatedAt" < ${utc(end)}))`;
-  const [riders, reasons, money, unresolved, booked] = await Promise.all([
+  const [riders, reasons, money, unresolved, booked, goods] = await Promise.all([
     prisma.$queryRaw`
       SELECT s."driverId" AS id, d."name" AS name,
         count(*) FILTER (WHERE s."status" = 'Delivered')::int AS delivered,
         count(*) FILTER (WHERE s."status" = 'Failed')::int AS failed,
-        count(*) FILTER (WHERE s."status" = 'Delivered' AND s."deliveredAt" - s."createdAt" > ${lateHours}::int * interval '1 hour')::int AS late,
+        count(*) FILTER (WHERE s."status" = 'Delivered' AND s."deliveredAt" > coalesce(s."deliverTo", s."createdAt" + ${lateHours}::int * interval '1 hour'))::int AS late,
+        coalesce(sum(s."riderPay"), 0)::int AS pay,
+        round(avg(s."rating"), 1)::float AS rating,
         round(avg(extract(epoch FROM s."deliveredAt" - s."acceptedAt") / 60) FILTER (WHERE s."status" = 'Delivered' AND s."acceptedAt" IS NOT NULL))::int AS "averageMinutes"
       FROM "Shipment" s LEFT JOIN "Driver" d ON d."id" = s."driverId"
       WHERE ${finished} GROUP BY 1, 2 ORDER BY delivered DESC, name`,
@@ -29,6 +31,7 @@ export async function buildReport(prisma, { start, end }, lateHours) {
     prisma.payment.aggregate({ where: { status: 'Paid', completedAt: { gte: start, lt: end } }, _sum: { amountPaid: true }, _count: true }),
     prisma.payment.count({ where: { createdAt: { gte: start, lt: end }, OR: [{ status: 'Mismatch' }, { status: 'Paid', mpesaReceipt: null }, { status: 'Pending', createdAt: { lt: new Date(Date.now() - 3_600_000) } }] } }),
     prisma.shipment.count({ where: { createdAt: { gte: start, lt: end } } }),
+    prisma.shipment.aggregate({ where: { goodsPaidAt: { gte: start, lt: end } }, _sum: { goodsAmount: true } }),
   ]);
   const sum = (key) => riders.reduce((n, r) => n + r[key], 0);
   return {
@@ -37,7 +40,10 @@ export async function buildReport(prisma, { start, end }, lateHours) {
     failed: sum('failed'),
     late: sum('late'),
     lateHours,
-    collected: Number(money._sum.amountPaid ?? 0),
+    // Shops' money passes through, so it is not counted as ours
+    collected: Number(money._sum.amountPaid ?? 0) - (goods._sum.goodsAmount ?? 0),
+    goodsCollected: goods._sum.goodsAmount ?? 0,
+    riderPay: sum('pay'),
     payments: money._count,
     paymentsToCheck: unresolved,
     riders,
@@ -58,6 +64,7 @@ const COLUMNS = [
   ['Tracking number', (s) => s.trackingNumber], ['Booked', (s) => nairobi(s.createdAt)], ['Status', (s) => s.status],
   ['Sender', (s) => s.senderName ?? s.sender], ['Receiver', (s) => s.receiverName], ['Destination', (s) => s.destination],
   ['Rider', (s) => s.driver?.name], ['Delivered', (s) => nairobi(s.deliveredAt)], ['Failure reason', (s) => s.failureReason],
+  ['Your reference', (s) => s.reference], ['Collected for the shop KES', (s) => (s.goodsStatus === 'Paid' ? s.goodsAmount : null)], ['Rider pay KES', (s) => s.riderPay], ['Rating', (s) => s.rating],
   ['Payment method', (s) => s.paymentMethod], ['Payment', (s) => s.paymentStatus], ['Price KES', (s) => (s.amountDue == null ? null : Number(s.amountDue))],
   ['Paid KES', (s) => (s.amountPaid == null ? null : Number(s.amountPaid))], ['Paid on', (s) => nairobi(s.paidAt)], ['M-Pesa receipt', (s) => s.mpesaReceipt],
 ];

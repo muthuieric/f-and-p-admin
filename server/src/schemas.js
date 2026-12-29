@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { slotChoice } from './lib/slots.js';
 import { STATUSES } from './services/shipments.js';
 
 const text = (max) => z.string().trim().max(max);
@@ -27,7 +28,8 @@ const adminOnly = {
   driverId: z.string().max(40).nullish(),
   amountDue: z.number().int('Use whole shillings').positive().max(250_000).nullish(),
 };
-const paymentMethod = z.enum(['Prepaid', 'COD']);
+const paymentMethod = z.enum(['Prepaid', 'COD', 'Account', 'Deduct']);
+const shillings = z.number().int('Use whole shillings').positive();
 
 export const adminCreateShipment = z.object({
   ...shipmentDetails,
@@ -55,9 +57,19 @@ export const customerCreateShipment = z.object({
   destination: required(400),
   paymentMethod: paymentMethod.default('Prepaid'),
   mpesaNumber: optional(20),
+  pickupSlot: slotChoice.nullish(),
+  deliverSlot: slotChoice.nullish(),
+  // What the receiver pays for the goods, which we pass on to the shop
+  goodsAmount: shillings.max(200_000).nullish(),
+  declaredValue: shillings.max(10_000_000).nullish(),
+  reference: optional(60),
   // The price the customer saw, so they are never charged a different one
   quotedAmount: z.number().int().nullish(),
 });
+const receiverLink = { key: z.string().max(40) };
+export const receiverPin = z.object({ ...receiverLink, lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) });
+export const receiverRetry = z.object({ ...receiverLink, when: slotChoice });
+export const receiverRating = z.object({ ...receiverLink, stars: z.number().int().min(1).max(5), comment: optional(500) });
 export const quoteRequest = z.object({ pickupLat: lat, pickupLng: lng, destLat: lat, destLng: lng, weight: optional(40) });
 export const bulkAssign = z.object({ shipmentIds: z.array(z.string().max(40)).min(1).max(100), driverId: z.string().min(1).max(40) });
 // When the rider did it, if the phone had no signal at the time

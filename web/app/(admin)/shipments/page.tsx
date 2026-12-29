@@ -95,6 +95,17 @@ export default function ShipmentsPage() {
     }
   };
 
+  const sendBack = async (s: Shipment) => {
+    try {
+      const back = await api.post<Shipment>(`/shipments/${s.id}/return`, {});
+      toast.success(`${back.trackingNumber} takes it back to the sender`);
+      setOpen(back.id);
+      void list.mutate();
+    } catch (error) {
+      toast.error("No return was booked", { description: errorMessage(error) });
+    }
+  };
+
   const remove = async (s: Shipment) => {
     setDeleting(null);
     setOpen(null);
@@ -135,7 +146,7 @@ export default function ShipmentsPage() {
             list={list}
             searchLabel="Search tracking number, name, phone or address"
             filters={[
-              { name: "status", label: "Status", options: toOptions(SHIPMENT_STATUSES) },
+              { name: "status", label: "Status", options: [{ value: "Open", label: "Not finished" }, ...toOptions(SHIPMENT_STATUSES)] },
               { name: "driverId", label: "Driver", options: [{ value: "unassigned", label: "Unassigned" }, ...drivers.map((d) => ({ value: d.id, label: d.name }))] },
               { name: "range", label: "Created", options: [{ value: "today", label: "Today" }, { value: "week", label: "Last 7 days" }, { value: "month", label: "Last month" }] },
             ]}
@@ -165,6 +176,7 @@ export default function ShipmentsPage() {
         onEdit={openForm}
         onDelete={setDeleting}
         onQuickUpdate={quickUpdate}
+        onReturn={(s) => void sendBack(s)}
       />
       <ShipmentForm key={form.key} open={form.open} shipment={form.shipment} drivers={drivers} onClose={() => setForm((f) => ({ ...f, open: false }))} onSave={save} />
       <ConfirmDialog open={Boolean(deleting)} onClose={() => setDeleting(null)} title={`Delete ${deleting?.trackingNumber}?`} confirmLabel="Delete shipment" onConfirm={() => deleting && void remove(deleting)}>

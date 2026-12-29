@@ -1,5 +1,6 @@
 import jsPDF from "jspdf";
 import QRCode from "qrcode";
+import { METHOD_LABELS } from "@/lib/payment-methods";
 import { Shipment } from "@/types";
 
 export const printShippingLabel = async (shipment: Shipment) => {
@@ -99,7 +100,7 @@ export const printShippingLabel = async (shipment: Shipment) => {
   doc.text(`Weight: ${shipment.weight || "N/A"}`, width / 2, y);
   
   y += 5;
-  doc.text(`Payment: ${shipment.paymentMethod}`, margin, y);
+  doc.text(`Payment: ${METHOD_LABELS[shipment.paymentMethod ?? "Prepaid"]}`, margin, y);
   doc.text(`Date: ${new Date(shipment.createdAt).toLocaleDateString()}`, width / 2, y);
 
   // --- 6. FOOTER ---

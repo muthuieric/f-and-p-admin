@@ -28,7 +28,7 @@ export function auditRouter({ prisma, requireRole }) {
   const router = Router();
   router.get('/', requireRole('admin'), async (req, res) => {
     const { entityType, entityId, ...page } = pageQuery.extend({
-      entityType: schemas.anyOr(z.enum(['shipment', 'driver', 'vehicle', 'route', 'user', 'payment', 'setting'])),
+      entityType: schemas.anyOr(z.enum(['shipment', 'driver', 'vehicle', 'route', 'user', 'payment', 'setting', 'customer', 'payout', 'invoice', 'claim', 'api_key'])),
       entityId: z.string().max(200).optional(),
     }).parse(req.query);
     res.json(await paginate(prisma.auditLog, { page, where: { ...(entityType && { entityType }), ...(entityId && { entityId }) } }));

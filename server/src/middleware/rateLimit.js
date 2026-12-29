@@ -17,6 +17,9 @@ export const createLimiters = () => ({
   global: limiter({ windowMs: 60_000, limit: 600, skip: (req) => req.path === '/api/mpesa/callback' }),
   tracking: limiter({ windowMs: 60_000, limit: 60 }),
   geocoding: limiter({ windowMs: 60_000, limit: 90, keyGenerator: byActor }),
+  // Before the key is checked, so keys can't be guessed quickly
+  apiKey: limiter({ windowMs: 60_000, limit: 300 }),
+  api: limiter({ windowMs: 60_000, limit: 120, keyGenerator: byActor }),
   payments: limiter({ windowMs: 60_000, limit: 10, keyGenerator: byActor }),
   // Per shipment, not per rider: a 6-digit code must not be guessable
   otp: limiter({ windowMs: 15 * 60_000, limit: 5, skipSuccessfulRequests: true, keyGenerator: (req) => req.params.id }),

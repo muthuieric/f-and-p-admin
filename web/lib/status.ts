@@ -26,6 +26,10 @@ export const STATUS_META: Record<string, { tone: Tone; icon?: LucideIcon }> = {
   Failed: { tone: "red", icon: AlertTriangle },
   // Payments
   Paid: { tone: "green" },
+  Unpaid: { tone: "amber" },
+  Open: { tone: "amber" },
+  Approved: { tone: "green" },
+  Rejected: { tone: "red" },
   Mismatch: { tone: "red" },
   // Drivers and vehicles
   Active: { tone: "green" },

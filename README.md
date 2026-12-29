@@ -51,9 +51,14 @@ Every variable is described in [`server/.env.example`](server/.env.example) and 
 | `LATE_AFTER_HOURS` | API | When reports count a delivery as late. Default 24 |
 | `LOCATION_RETENTION_DAYS` | API | Older rider positions are deleted for good, starting six hours after the API starts. Default 90 |
 | `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN` | API, web | Error alerts. Names, phone numbers and emails are removed |
+| `SMS_ASK_LOCATION` | API | Asks the receiver by text to pin their location. On by default, and costs one more text per delivery |
+| `COLLECT_GOODS` | API | Lets riders collect money for shops. Off by default: see below |
+| `GOOGLE_MAPS_API_KEY`, `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | API, web | Google Maps. Set both or neither, with two separate restricted keys |
 | `MAPBOX_TOKEN`, `NEXT_PUBLIC_MAPBOX_TOKEN` | API, web | Needed before real traffic. The free map services are for light use |
 
-Prices are set in the web console, under Prices, and are off until you turn them on.
+The receiver's link in texts works only with `DELIVERY_OTP_SECRET` and `WEB_URL` set. Changing the secret breaks links that were already sent.
+
+Prices and rider pay are set in the web console, under Prices, and are off until you turn them on.
 
 In Clerk, add `{"metadata": "{{user.public_metadata}}"}` to the session token. The web app needs it to recognise admins.
 
@@ -66,9 +71,22 @@ In Clerk, add `{"metadata": "{{user.public_metadata}}"}` to the session token. T
 - On a real phone, turn on flight mode, then scan and deliver a job with a signature. Close and reopen the app: the job is still there, marked "Not sent yet". Turn flight mode off: it is sent, with the time it was signed.
 - Close the driver app, assign that driver a job, and see the alert arrive. Tap it: the job opens. Under Drivers, "Job alerts are off" marks drivers to phone instead.
 - Set prices, then book from the portal with both addresses pinned: the price shown is the price M-Pesa asks for.
+- With SMS set up, collect a package, open the link in the text on another phone, and pin a location. The rider's Navigate button goes to that point.
+- Report a failed delivery, choose a new time from the texted link, and find it again under Shipments, "Not finished".
 - With SMS set up, scan a shipment to start delivery and check the text on the receiver's phone.
 - Hand a package over with a photo. Open the shipment, and check the photo and the name.
 - Report a failed delivery, and find it in the dashboard and the audit log.
+
+## Money that belongs to shops
+
+With `COLLECT_GOODS=true`, a shop can ask the rider to collect the price of its goods.
+
+- The receiver pays by M-Pesa into your account. The rider can't complete the delivery until M-Pesa confirms it.
+- **Shop payouts** lists what you owe each shop. Send the money yourself, then record the reference. The system never sends money.
+- Reports keep this money apart from your income.
+- You hold other people's money until you send it. Ask an accountant or lawyer which rules apply before you switch this on.
+
+Invoices for monthly accounts are statements. They are not KRA eTIMS tax invoices.
 
 ## Payments that need a person
 

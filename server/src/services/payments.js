@@ -18,22 +18,32 @@ export function createPaymentService({ prisma, config, mpesa, realtime, cache })
     return Math.ceil(amount);
   }
 
+  /** What a prompt should ask for. Only the rider also collects the shop's money. */
+  function dueNow(shipment, collectGoods) {
+    const goods = collectGoods && shipment.goodsAmount && shipment.goodsStatus !== 'Paid' ? shipment.goodsAmount : 0;
+    const wantsFee = shipment.paymentStatus !== 'Paid' && !['Account', 'Deduct'].includes(shipment.paymentMethod);
+    if (!goods && !wantsFee) throw conflict('ALREADY_PAID', 'There is nothing to pay for this shipment.');
+    return { goods, amount: goods + (wantsFee ? amountFor(shipment) : 0), purpose: !goods ? 'fee' : wantsFee ? 'both' : 'goods' };
+  }
+  // The parts of a shipment that one payment touches
+  const parts = (purpose, status) => ({ ...(purpose !== 'goods' && { paymentStatus: status }), ...(purpose !== 'fee' && { goodsStatus: status }) });
+  const unpaid = (purpose) => ({ ...(purpose !== 'goods' && { paymentStatus: { not: 'Paid' } }), ...(purpose !== 'fee' && { goodsStatus: { not: 'Paid' } }) });
+
   /** Sends an M-Pesa prompt. The amount always comes from the server, never the client. */
-  async function requestPayment(ctx, shipment, phoneInput) {
-    if (shipment.paymentStatus === 'Paid') throw conflict('ALREADY_PAID', 'This shipment is already paid.');
+  async function requestPayment(ctx, shipment, phoneInput, { collectGoods = false } = {}) {
+    const { amount, goods, purpose } = dueNow(shipment, collectGoods);
     const phoneNumber = normalizeKenyanPhone(phoneInput);
     if (!phoneNumber) throw badRequest('INVALID_PHONE', 'Enter a valid Safaricom number, for example 0712345678.');
-    const amount = amountFor(shipment);
 
     // Atomic claim: of several simultaneous requests, only one sends a prompt
     const cutoff = new Date(Date.now() - PROMPT_WINDOW_MS);
     const claim = await prisma.shipment.updateMany({
-      where: { id: shipment.id, paymentStatus: { not: 'Paid' }, OR: [{ paymentPromptAt: null }, { paymentPromptAt: { lt: cutoff } }] },
+      where: { id: shipment.id, ...unpaid(purpose), OR: [{ paymentPromptAt: null }, { paymentPromptAt: { lt: cutoff } }] },
       data: { paymentPromptAt: new Date() },
     });
     if (!claim.count) {
       const pending = await prisma.payment.findFirst({
-        where: { shipmentId: shipment.id, status: 'Pending', phoneNumber, createdAt: { gte: cutoff } },
+        where: { shipmentId: shipment.id, status: 'Pending', phoneNumber, purpose, createdAt: { gte: cutoff } },
         orderBy: { createdAt: 'desc' },
       });
       if (pending) return { checkoutRequestId: pending.checkoutRequestId, amount: Number(pending.amount), reused: true };
@@ -44,7 +54,7 @@ export function createPaymentService({ prisma, config, mpesa, realtime, cache })
     try {
       stk = await mpesa.stkPush({ phoneNumber, amount, reference: shipment.trackingNumber });
     } catch (error) {
-      await prisma.shipment.update({ where: { id: shipment.id }, data: { paymentPromptAt: null, paymentStatus: 'Failed' } });
+      await prisma.shipment.update({ where: { id: shipment.id }, data: { paymentPromptAt: null, ...parts(purpose, 'Failed') } });
       throw error;
     }
 
@@ -55,13 +65,15 @@ export function createPaymentService({ prisma, config, mpesa, realtime, cache })
           trackingNumber: shipment.trackingNumber,
           checkoutRequestId: stk.CheckoutRequestID,
           amount,
+          purpose,
+          goodsPart: goods,
           phoneNumber,
           initiatedBy: ctx.actor?.userId,
         },
       }),
       prisma.shipment.update({
         where: { id: shipment.id },
-        data: { checkoutRequestId: stk.CheckoutRequestID, paymentStatus: 'Pending', mpesaPhoneNumber: phoneNumber },
+        data: { checkoutRequestId: stk.CheckoutRequestID, ...parts(purpose, 'Pending'), mpesaPhoneNumber: phoneNumber },
       }),
       audit(prisma, ctx, 'payment.requested', 'shipment', shipment.id, { amount }),
     ]);
@@ -106,7 +118,10 @@ export function createPaymentService({ prisma, config, mpesa, realtime, cache })
         // Confirmed by a query earlier; the callback now brings the receipt
         if (matches && receipt) {
           const late = await tx.payment.updateMany({ where: { id: payment.id, status: 'Paid', mpesaReceipt: null }, data: { mpesaReceipt: receipt, completedAt } });
-          if (late.count && payment.shipmentId) await tx.shipment.updateMany({ where: { id: payment.shipmentId, mpesaReceipt: null }, data: { mpesaReceipt: receipt, paidAt: completedAt } });
+          if (late.count && payment.shipmentId) {
+            if (payment.purpose !== 'goods') await tx.shipment.updateMany({ where: { id: payment.shipmentId, mpesaReceipt: null }, data: { mpesaReceipt: receipt, paidAt: completedAt } });
+            if (payment.purpose !== 'fee') await tx.shipment.updateMany({ where: { id: payment.shipmentId, goodsReceipt: null }, data: { goodsReceipt: receipt, goodsPaidAt: completedAt } });
+          }
         }
         return false;
       }
@@ -116,19 +131,21 @@ export function createPaymentService({ prisma, config, mpesa, realtime, cache })
           await tx.shipment.update({
             where: { id: payment.shipmentId },
             data: {
-              paymentStatus: 'Paid',
-              mpesaReceipt: receipt,
-              amountPaid,
-              paidAt: completedAt,
+              ...(payment.purpose !== 'goods' && { paymentStatus: 'Paid', mpesaReceipt: receipt, amountPaid: amountPaid - payment.goodsPart, paidAt: completedAt }),
+              ...(payment.purpose !== 'fee' && { goodsStatus: 'Paid', goodsReceipt: receipt, goodsPaidAt: completedAt }),
               mpesaPhoneNumber: String(item('PhoneNumber') ?? payment.phoneNumber),
               paymentPromptAt: null,
             },
           });
+          // Our price comes out of the shop's money, so it is paid now too
+          if (payment.purpose !== 'fee') {
+            await tx.shipment.updateMany({ where: { id: payment.shipmentId, paymentMethod: 'Deduct', amountDue: { not: null } }, data: { paymentStatus: 'Paid', paidAt: completedAt } });
+          }
         } else {
           // Only the latest attempt may mark the shipment as failed
           await tx.shipment.updateMany({
-            where: { id: payment.shipmentId, checkoutRequestId, paymentStatus: { not: 'Paid' } },
-            data: { paymentStatus: 'Failed', paymentPromptAt: null },
+            where: { id: payment.shipmentId, checkoutRequestId, ...unpaid(payment.purpose) },
+            data: { ...parts(payment.purpose, 'Failed'), paymentPromptAt: null },
           });
         }
       }

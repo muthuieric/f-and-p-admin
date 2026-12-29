@@ -13,15 +13,22 @@ const ADMIN_ROUTES = [
   ['get', '/api/routes'], ['post', '/api/routes'], ['put', '/api/routes/x'], ['delete', '/api/routes/x'],
   ['get', '/api/dashboard/stats'], ['get', '/api/payments'], ['get', '/api/audit'], ['get', '/api/locations/latest'],
   ['get', '/api/reports'], ['get', '/api/reports/shipments.csv'], ['get', '/api/settings/pricing'], ['put', '/api/settings/pricing'],
+  ['get', '/api/settings/rider-pay'], ['put', '/api/settings/rider-pay'], ['get', '/api/customers'], ['put', '/api/customers/x'],
+  ['get', '/api/payouts'], ['get', '/api/payouts/due'], ['post', '/api/payouts'], ['get', '/api/invoices'], ['post', '/api/invoices'], ['get', '/api/invoices/x'], ['put', '/api/invoices/x/paid'],
+  ['get', '/api/claims'], ['put', '/api/claims/x'], ['post', '/api/shipments/x/return'],
   ['post', '/api/shipments/assign'], ['get', '/api/shipments/x/suggested-drivers'],
   ['post', '/api/users/set-role'], ['post', '/api/users/remove-role'],
 ];
 const RIDER_ROUTES = [
   ['get', '/api/drivers'], ['get', '/api/drivers/tasks'], ['post', '/api/drivers/initiate-payment'], ['post', '/api/locations'], ['post', '/api/locations/batch'],
-  ['post', '/api/shipments/x/accept'], ['put', '/api/shipments/x/secure'], ['post', '/api/shipments/x/signature'], ['post', '/api/shipments/x/photo'], ['post', '/api/drivers/push-token'], ['delete', '/api/drivers/push-token'], ['post', '/api/shipments/x/verify-code'],
+  ['post', '/api/shipments/x/accept'], ['put', '/api/shipments/x/secure'], ['post', '/api/shipments/x/signature'], ['post', '/api/shipments/x/photo'], ['post', '/api/drivers/push-token'], ['delete', '/api/drivers/push-token'], ['get', '/api/drivers/earnings'], ['post', '/api/shipments/x/verify-code'],
 ];
 const SIGNED_IN = [
-  ['get', '/api/shipments/x'], ['get', '/api/portal/my-shipments'], ['post', '/api/portal/my-shipments'], ['get', '/api/portal/status/x'], ['post', '/api/portal/quote'],
+  ['get', '/api/shipments/x'], ['get', '/api/portal/my-shipments'], ['post', '/api/portal/my-shipments'], ['get', '/api/portal/status/x'], ['post', '/api/portal/quote'], ['post', '/api/portal/bulk'], ['post', '/api/portal/my-shipments/x/return'],
+  ['get', '/api/portal/account'], ['put', '/api/portal/account'], ['get', '/api/portal/addresses'], ['post', '/api/portal/addresses'], ['delete', '/api/portal/addresses/x'],
+  ['get', '/api/portal/invoices'], ['get', '/api/portal/invoices/x'], ['get', '/api/portal/payouts'], ['get', '/api/portal/claims'], ['post', '/api/portal/claims'],
+  ['get', '/api/portal/api-keys'], ['post', '/api/portal/api-keys'], ['delete', '/api/portal/api-keys/x'],
+  ['get', '/api/v1/shipments'], ['post', '/api/v1/shipments'], ['get', '/api/v1/shipments/x'], ['post', '/api/v1/quote'],
   ['post', '/api/mpesa/stkpush'], ['get', '/api/geo/search?q=abc'], ['get', '/api/geo/reverse'], ['get', '/api/geo/route'],
 ];
 

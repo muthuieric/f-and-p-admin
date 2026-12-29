@@ -8,13 +8,13 @@ import { RIDER_FIELDS, STATUSES } from '../services/shipments.js';
 
 const listQuery = pageQuery.extend({
   q: schemas.search,
-  status: schemas.anyOr(z.enum(STATUSES)),
+  status: schemas.anyOr(z.enum([...STATUSES, 'Open'])),
   driverId: schemas.anyOr(z.string().max(40)),
   range: schemas.anyOr(z.enum(['today', 'week', 'month', 'year'])),
 });
 
 export const shipmentSearch = (q) =>
-  q ? { OR: ['trackingNumber', 'sender', 'senderName', 'senderPhone', 'receiverName', 'receiverPhone', 'destination'].map((f) => ({ [f]: { contains: q, mode: 'insensitive' } })) } : {};
+  q ? { OR: ['trackingNumber', 'reference', 'sender', 'senderName', 'senderPhone', 'receiverName', 'receiverPhone', 'destination'].map((f) => ({ [f]: { contains: q, mode: 'insensitive' } })) } : {};
 
 /** Start of a period in Nairobi time, wherever the server runs. */
 export function rangeStart(range) {
@@ -43,7 +43,7 @@ export function shipmentsRouter({ prisma, config, requireRole, idempotent, limit
       page,
       where: {
         ...shipmentSearch(q),
-        ...(status && { status }),
+        ...(status && { status: status === 'Open' ? { notIn: ['Delivered', 'Failed'] } : status }),
         ...(driverId && { driverId: driverId === 'unassigned' ? null : driverId }),
         ...(since && { createdAt: { gte: since } }),
       },
@@ -60,6 +60,7 @@ export function shipmentsRouter({ prisma, config, requireRole, idempotent, limit
       ? await prisma.driver.findUnique({ where: { id: shipment.driverId }, select: { id: true, name: true, lastLat: true, lastLng: true, lastHeading: true, lastLocationAt: true } })
       : null;
     const active = shipment.status === 'In Transit';
+    if (req.actor.role !== 'admin') delete shipment.riderPay; // between us and the rider
     res.json({ ...shipment, driver, deliveryCode: active ? deliveryCode(config.DELIVERY_OTP_SECRET, shipment.id) : null });
   });
 
@@ -73,6 +74,10 @@ export function shipmentsRouter({ prisma, config, requireRole, idempotent, limit
   router.post('/assign', admin, idempotent, async (req, res) => {
     const { shipmentIds, driverId } = schemas.bulkAssign.parse(req.body);
     res.json(await dispatch.assign(req, shipmentIds, driverId));
+  });
+
+  router.post('/:id/return', admin, idempotent, async (req, res) => {
+    res.status(201).json(await shipments.returnToSender(req, req.params.id));
   });
 
   router.get('/:id/suggested-drivers', admin, async (req, res) => {
@@ -101,6 +106,7 @@ export function shipmentsRouter({ prisma, config, requireRole, idempotent, limit
   router.post('/:id/signature', rider, express.json({ limit: '3mb' }), idempotent, async (req, res) => {
     const { signature, occurredAt } = schemas.signatureUpload.parse(req.body);
     const shipment = await shipments.forRider(req.params.id, await drivers.current(req.actor));
+    if (shipment.status === 'In Transit') shipments.assertCollected(shipment); // before anything is uploaded
     if (!['In Transit', 'Delivered'].includes(shipment.status) || shipment.podMethod) {
       return res.json(forRider(await shipments.complete(req, shipment, {}))); // rejects, or repeats the earlier result
     }
@@ -113,6 +119,7 @@ export function shipmentsRouter({ prisma, config, requireRole, idempotent, limit
     const { photo, receivedBy, occurredAt } = schemas.photoUpload.parse(req.body);
     const shipment = await shipments.forRider(req.params.id, await drivers.current(req.actor));
     if (shipment.status !== 'In Transit') return res.json(forRider(await shipments.complete(req, shipment, {}))); // rejects, or repeats the earlier result
+    shipments.assertCollected(shipment);
     const photoUrl = await uploadPhoto(photo, shipment.trackingNumber);
     res.json(forRider(await shipments.complete(req, shipment, { photoUrl, receivedBy, podMethod: 'photo' }, occurredAt)));
   });

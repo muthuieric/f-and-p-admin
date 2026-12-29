@@ -71,6 +71,11 @@ export function createJobAlerts({ prisma, sendPush }) {
       if (alerts.length) deliver(alerts).catch((error) => logger.error('job alert failed', { error }));
     },
 
+    /** The receiver has just shown exactly where they are. */
+    pinned(s) {
+      if (isOpen(s) && s.driverId) deliver([{ driverId: s.driverId, title: 'Exact location added', body: `The receiver of ${s.trackingNumber} pinned where they are.`, data: { shipmentId: s.id } }]).catch((error) => logger.error('job alert failed', { error }));
+    },
+
     /** One phone belongs to one rider: signing in on a shared phone moves it. */
     async register(driverId, token) {
       await prisma.pushToken.upsert({ where: { token }, update: { driverId }, create: { token, driverId } });

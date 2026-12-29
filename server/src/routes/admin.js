@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { badRequest } from '../lib/errors.js';
 import { pricingRules } from '../services/pricing.js';
+import { riderPayRules } from '../services/riderPay.js';
 import { buildReport, period, shipmentsCsv } from '../services/reports.js';
 
 const range = z.object({ from: z.iso.date(), to: z.iso.date() })
@@ -25,10 +26,12 @@ export function reportsRouter({ prisma, config, requireRole }) {
   return router;
 }
 
-export function settingsRouter({ requireRole, pricing }) {
+export function settingsRouter({ requireRole, pricing, riderPay }) {
   const router = Router();
   router.use(requireRole('admin'));
   router.get('/pricing', async (_req, res) => res.json(await pricing.rules()));
+  router.get('/rider-pay', async (_req, res) => res.json(await riderPay.rules()));
+  router.put('/rider-pay', async (req, res) => res.json(await riderPay.save(req, riderPayRules.parse(req.body))));
   router.put('/pricing', async (req, res) => res.json(await pricing.save(req, pricingRules.parse(req.body))));
   return router;
 }

@@ -10,7 +10,7 @@ import { useApi, useApiClient } from "@/lib/api";
 import { formatMoney } from "@/lib/format";
 import { errorMessage } from "@/lib/http";
 import { priceOf } from "@/lib/pricing";
-import type { PricingRules } from "@/types";
+import type { PricingRules, RiderPayRules } from "@/types";
 
 const FIELDS: { key: Exclude<keyof PricingRules, "enabled">; label: string; hint?: string; step?: number }[] = [
   { key: "base", label: "Base price (KES)", hint: "Charged for every shipment." },
@@ -78,12 +78,36 @@ function PricingForm({ rules, onSaved }: { rules: PricingRules; onSaved: (r: Pri
   );
 }
 
+function RiderPayForm({ rules }: { rules: RiderPayRules }) {
+  const api = useApiClient();
+  const [enabled, setEnabled] = useState(rules.enabled);
+  const [amount, setAmount] = useState(String(rules.perDelivery));
+  const save = (e: FormEvent) => {
+    e.preventDefault();
+    void api.put("/settings/rider-pay", { enabled, perDelivery: Number(amount || 0) }).then(() => toast.success("Rider pay saved")).catch((error) => void toast.error("Not saved", { description: errorMessage(error) }));
+  };
+  return (
+    <form onSubmit={save} className="mt-4 space-y-4 rounded-2xl bg-white p-5">
+      <label className="flex cursor-pointer items-start gap-3">
+        <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} className="mt-1 size-5 accent-ink" />
+        <span><span className="block font-semibold">Pay riders per delivery</span><span className="text-sm text-stone-700">Riders see their weekly total in the app. Jobs that are already delivered keep the old rate.</span></span>
+      </label>
+      <div className="flex flex-wrap items-end gap-3">
+        <TextField label="For each delivery (KES)" type="number" inputMode="numeric" required min={0} step={1} className="w-56" value={amount} onChange={setAmount} />
+        <Button type="submit" className="h-10">Save rider pay</Button>
+      </div>
+    </form>
+  );
+}
+
 export default function PricingPage() {
+  const riders = useApi<RiderPayRules>("/settings/rider-pay", { revalidateOnFocus: false });
   const { data, error, mutate } = useApi<PricingRules>("/settings/pricing", { revalidateOnFocus: false });
   return (
     <>
       <PageHeader title="Prices" description="Shipments that are already booked keep their price." />
       {data ? <PricingForm rules={data} onSaved={(r) => void mutate(r, { revalidate: false })} /> : error ? <ErrorState error={error} onRetry={() => void mutate()} /> : <Skeleton className="h-96" />}
+      {riders.data && <RiderPayForm rules={riders.data} />}
     </>
   );
 }

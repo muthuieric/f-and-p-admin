@@ -34,7 +34,7 @@ const lateNote = (at) => (Date.now() - at > 60_000 ? { occurredAt: at } : {});
 /** Clears what the earlier attempt recorded when dispatch reopens a finished job. */
 const reopened = (before, to) => {
   if (!['Delivered', 'Failed'].includes(before.status) || ['Delivered', 'Failed'].includes(to)) return {};
-  return { arrivedAt: null, deliveredAt: null, podMethod: null, signatureUrl: null, photoUrl: null, receivedBy: null, ...(to === 'Pending' && { acceptedAt: null }) };
+  return { arrivedAt: null, deliveredAt: null, podMethod: null, signatureUrl: null, photoUrl: null, receivedBy: null, riderPay: null, failedFrom: null, ...(to === 'Pending' && { acceptedAt: null }) };
 };
 
 export const RIDER_FIELDS = {
@@ -42,17 +42,25 @@ export const RIDER_FIELDS = {
   mpesaReceipt: true, sender: true, senderName: true, senderPhone: true, pickupAddress: true, pickupLat: true, pickupLng: true,
   receiverName: true, receiverPhone: true, destination: true, destLat: true, destLng: true, packageType: true, weight: true,
   specialInstructions: true, failureReason: true, signatureUrl: true, photoUrl: true, receivedBy: true, podMethod: true, acceptedAt: true, arrivedAt: true,
-  deliveredAt: true, driverId: true, createdAt: true, updatedAt: true,
+  deliveredAt: true, driverId: true, pickupFrom: true, pickupTo: true, deliverFrom: true, deliverTo: true, pinnedByReceiver: true,
+  goodsAmount: true, goodsStatus: true, goodsReceipt: true, returnOfId: true, createdAt: true, updatedAt: true,
 };
 
-export function createShipmentService({ prisma, realtime, cache, alerts, sms, pricing, notify = sendDeliveryConfirmation }) {
+export function createShipmentService({ prisma, realtime, cache, alerts, sms, pricing, riderPay, notify = sendDeliveryConfirmation }) {
   const changed = (shipment) => {
     cache.invalidate('dashboard:');
     cache.invalidate(`track:${shipment.trackingNumber}`);
     realtime.shipmentUpdated(shipment);
   };
 
+  /** Our price would never be collected in these cases. */
+  function assertMethod(method, { goodsAmount, customerId }) {
+    if (method === 'Deduct' && !goodsAmount) throw badRequest('GOODS_REQUIRED', 'There is no money to take the price from on this shipment.');
+    if (method === 'Account' && !customerId) throw badRequest('NO_CUSTOMER', 'Only shipments booked by a customer can go on a monthly account.');
+  }
+
   async function create(ctx, input) {
+    assertMethod(input.paymentMethod, input);
     // A price typed by dispatch always wins
     const data = input.amountDue == null ? { ...input, amountDue: (await pricing.quote(input))?.amount ?? null } : input;
     const shipment = await prisma.$transaction(async (tx) => {
@@ -67,10 +75,11 @@ export function createShipmentService({ prisma, realtime, cache, alerts, sms, pr
 
   /** Changes status only if it is still `from`, so two people can't overwrite each other. */
   async function transition(ctx, shipment, to, extra = {}, at = new Date()) {
+    const pay = to === 'Delivered' && shipment.driverId ? await riderPay.forDelivery() : null;
     const updated = await prisma.$transaction(async (tx) => {
       const { count } = await tx.shipment.updateMany({
         where: { id: shipment.id, status: shipment.status },
-        data: { ...extra, status: to, ...(to === 'Delivered' && { deliveredAt: at, failureReason: null }) },
+        data: { ...extra, status: to, ...(to === 'Delivered' && { riderPay: pay }), ...(to === 'Failed' && { failedFrom: shipment.status }), ...(to === 'Delivered' && { deliveredAt: at, failureReason: null }) },
       });
       if (!count) throw conflict('STATUS_CHANGED', 'This shipment was just updated by someone else. Refresh and try again.');
       await audit(tx, ctx, 'shipment.status_changed', 'shipment', shipment.id, {
@@ -83,7 +92,9 @@ export function createShipmentService({ prisma, realtime, cache, alerts, sms, pr
       return tx.shipment.findUnique({ where: { id: shipment.id } });
     });
     changed(updated);
+    if (to === 'Collected') sms.collected(updated, at);
     if (to === 'In Transit') sms.onTheWay(updated, at);
+    if (to === 'Failed' && shipment.status !== 'Pending') sms.failed(updated, at);
     if (to === 'Delivered' && updated.podMethod === 'photo') sms.leftWith(updated, at);
     if (to === 'Delivered' && updated.senderEmail) void notify(updated.senderEmail, updated.trackingNumber, updated.receiverName);
     return updated;
@@ -102,6 +113,7 @@ export function createShipmentService({ prisma, realtime, cache, alerts, sms, pr
     if (!canRiderMove(shipment.status, status)) {
       throw conflict('INVALID_TRANSITION', `A ${shipment.status} shipment can't be marked ${status}.`);
     }
+    if (status === 'Delivered') assertCollected(shipment);
     if (status === 'Failed' && !failureReason) throw badRequest('REASON_REQUIRED', 'Give a reason for the failed delivery.');
     const at = happenedAt(shipment, occurredAt);
     return transition(ctx, shipment, status, {
@@ -126,8 +138,14 @@ export function createShipmentService({ prisma, realtime, cache, alerts, sms, pr
     return updated;
   }
 
+  /** The shop loses its goods if they are handed over unpaid. Dispatch can still override this. */
+  function assertCollected(s) {
+    if (s.goodsAmount && s.goodsStatus !== 'Paid') throw conflict('GOODS_NOT_PAID', `Collect KES ${s.goodsAmount.toLocaleString('en-KE')} for the shop before you hand this over.`);
+  }
+
   /** Attaches proof of delivery, completing the delivery if it is still open. */
   async function complete(ctx, shipment, proof, occurredAt) {
+    if (shipment.status === 'In Transit') assertCollected(shipment);
     if (shipment.status === 'In Transit') return transition(ctx, shipment, 'Delivered', proof, happenedAt(shipment, occurredAt));
     // Older app builds mark Delivered first and upload the signature afterwards
     if (shipment.status === 'Delivered' && !shipment.podMethod) {
@@ -160,6 +178,12 @@ export function createShipmentService({ prisma, realtime, cache, alerts, sms, pr
       data.pickupLat ??= null;
       data.pickupLng ??= null;
     }
+    if (data.paymentMethod !== undefined && data.paymentMethod !== before.paymentMethod) assertMethod(data.paymentMethod, before);
+    // The shop's money already covers our price
+    if (data.amountDue != null && before.paymentMethod === 'Deduct' && before.goodsStatus === 'Paid') data.paymentStatus = 'Paid';
+    if (data.paymentMethod !== undefined && data.paymentMethod !== before.paymentMethod && (before.invoiceId || before.payoutId || before.goodsStatus === 'Paid')) {
+      throw conflict('MONEY_SETTLED', "The way to pay can't change after money has moved.");
+    }
     const fields = Object.keys(data).filter((k) => String(data[k] ?? '') !== String(before[k] ?? ''));
 
     let after = before;
@@ -180,9 +204,34 @@ export function createShipmentService({ prisma, realtime, cache, alerts, sms, pr
     return after;
   }
 
+  /** Sends a failed delivery out again. The package waits where it was, without a rider. */
+  async function retry(ctx, shipment, when) {
+    const to = shipment.failedFrom === 'Pending' ? 'Pending' : 'Warehouse';
+    return transition(ctx, shipment, to, { ...reopened(shipment, to), failureReason: null, driverId: null, retries: { increment: 1 }, deliverFrom: when.from, deliverTo: when.to });
+  }
+
+  /** Books the way back to the sender as a shipment of its own, with its own label. */
+  async function returnToSender(ctx, id) {
+    const s = await prisma.shipment.findUnique({ where: { id }, include: { returnedBy: { select: { id: true } } } });
+    if (!s) throw notFound('Shipment');
+    if (s.status !== 'Failed' || s.failedFrom === 'Pending') throw conflict('CANNOT_RETURN', 'Only a package that was collected and could not be delivered can be returned.');
+    if (s.returnedBy) throw conflict('ALREADY_RETURNED', 'This package is already on its way back.');
+    if (s.returnOfId) throw conflict('CANNOT_RETURN', 'This is already a return. Reopen it to try again.');
+    if (!s.pickupAddress) throw conflict('NO_ADDRESS', 'There is no pickup address to return this to. Create a shipment by hand.');
+    return create(ctx, {
+      returnOfId: s.id, status: 'Warehouse', customerId: s.customerId, reference: s.reference,
+      sender: s.sender, senderEmail: s.senderEmail, senderName: s.receiverName, senderPhone: s.receiverPhone,
+      pickupAddress: s.destination, pickupLat: s.destLat, pickupLng: s.destLng,
+      receiverName: s.senderName ?? s.sender, receiverPhone: s.senderPhone, destination: s.pickupAddress, destLat: s.pickupLat, destLng: s.pickupLng,
+      packageType: s.packageType, weight: s.weight, declaredValue: s.declaredValue, specialInstructions: `Return of ${s.trackingNumber}`,
+      paymentMethod: s.paymentMethod === 'Account' ? 'Account' : 'COD',
+    });
+  }
+
   async function remove(ctx, id) {
     const shipment = await prisma.shipment.findUnique({ where: { id } });
     if (!shipment) throw notFound('Shipment');
+    if (shipment.goodsStatus === 'Paid' || shipment.invoiceId) throw conflict('HAS_MONEY', "This shipment holds a shop's money or is on an invoice, so it has to be kept.");
     await prisma.$transaction([
       prisma.shipment.delete({ where: { id } }),
       audit(prisma, ctx, 'shipment.deleted', 'shipment', id, { trackingNumber: shipment.trackingNumber, status: shipment.status }),
@@ -200,5 +249,5 @@ export function createShipmentService({ prisma, realtime, cache, alerts, sms, pr
     return rest;
   }
 
-  return { create, riderUpdate, accept, complete, adminUpdate, remove, forRider, visibleTo };
+  return { create, retry, returnToSender, assertCollected, riderUpdate, accept, complete, adminUpdate, remove, forRider, visibleTo };
 }

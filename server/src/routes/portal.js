@@ -1,6 +1,6 @@
 import { Router } from 'express';
-import { z } from 'zod';
-import { badRequest } from '../lib/errors.js';
+import { z, ZodError } from 'zod';
+import { ApiError, badRequest } from '../lib/errors.js';
 import { logger } from '../lib/logger.js';
 import { pageQuery, paginate } from '../lib/pagination.js';
 import { normalizeKenyanPhone } from '../lib/phone.js';
@@ -12,10 +12,12 @@ import { shipmentSearch } from './shipments.js';
 const CUSTOMER_FIELDS = {
   id: true, trackingNumber: true, status: true, paymentStatus: true, paymentMethod: true, amountDue: true, amountPaid: true, mpesaReceipt: true,
   sender: true, senderName: true, pickupAddress: true, receiverName: true, receiverPhone: true, destination: true, packageType: true, weight: true,
-  specialInstructions: true, failureReason: true, signatureUrl: true, photoUrl: true, receivedBy: true, podMethod: true, arrivedAt: true, deliveredAt: true, createdAt: true, updatedAt: true,
+  specialInstructions: true, failureReason: true, signatureUrl: true, photoUrl: true, receivedBy: true, podMethod: true, arrivedAt: true, deliveredAt: true, pickupLat: true, pickupLng: true, destLat: true, destLng: true, senderPhone: true,
+  pickupFrom: true, pickupTo: true, deliverFrom: true, deliverTo: true, goodsAmount: true, goodsStatus: true, declaredValue: true, reference: true, failedFrom: true,
+  returnOfId: true, rating: true, paidAt: true, returnedBy: { select: { trackingNumber: true } }, claim: { select: { status: true } }, createdAt: true, updatedAt: true,
 };
 
-export function portalRouter({ prisma, config, requireRole, idempotent, limiters, customers, drivers, shipments, payments, pricing }) {
+export function portalRouter({ prisma, config, requireRole, idempotent, limiters, customers, drivers, shipments, payments, pricing, booking }) {
   const router = Router();
   const customer = requireRole('customer', 'admin');
 
@@ -38,20 +40,12 @@ export function portalRouter({ prisma, config, requireRole, idempotent, limiters
   });
 
   router.post('/my-shipments', customer, limiters.payments, idempotent, async (req, res) => {
-    const { mpesaNumber, quotedAmount, ...body } = schemas.customerCreateShipment.parse(req.body);
+    const { mpesaNumber, ...body } = schemas.customerCreateShipment.parse(req.body);
     // Check before creating anything, so a typo doesn't leave a stray shipment
     if (body.paymentMethod === 'Prepaid' && !normalizeKenyanPhone(mpesaNumber)) {
       throw badRequest('INVALID_PHONE', 'Enter a valid Safaricom number, for example 0712345678.');
     }
-    await pricing.assertQuoted(body, quotedAmount);
-    const me = await customers.ensure(req.actor.userId);
-    const shipment = await shipments.create(req, {
-      ...body,
-      customerId: me.id,
-      sender: body.sender || me.shopName,
-      senderName: body.senderName || me.shopName,
-      senderEmail: body.senderEmail || me.email,
-    });
+    const shipment = await booking.book(req, await customers.ensure(req.actor.userId), body);
 
     const result = { success: true, trackingNumber: shipment.trackingNumber, shipmentId: shipment.id };
     if (body.paymentMethod === 'Prepaid') {
@@ -66,6 +60,33 @@ export function portalRouter({ prisma, config, requireRole, idempotent, limiters
       }
     }
     res.status(201).json(result);
+  });
+
+  // Each row is booked or refused by itself, so one typo doesn't stop the rest
+  router.post('/bulk', customer, limiters.payments, idempotent, async (req, res) => {
+    const { shipments: rows } = z.object({ shipments: z.array(z.record(z.string(), z.unknown())).min(1).max(50) }).parse(req.body);
+    const me = await customers.ensure(req.actor.userId);
+    const results = [];
+    for (const row of rows) {
+      try {
+        const { mpesaNumber: _unused, ...body } = schemas.customerCreateShipment.parse(row);
+        results.push({ trackingNumber: (await booking.book(req, me, body)).trackingNumber });
+      } catch (error) {
+        if (error instanceof ZodError) results.push({ error: `${error.issues[0].path.join('.')}: ${error.issues[0].message}` });
+        else if (error instanceof ApiError) results.push({ error: error.message });
+        else {
+          logger.error('bulk row failed', { correlationId: req.correlationId, error });
+          results.push({ error: 'Something went wrong with this row. Try it again.' });
+        }
+      }
+    }
+    res.json({ results });
+  });
+
+  router.post('/my-shipments/:id/return', customer, idempotent, async (req, res) => {
+    const shipment = await shipments.visibleTo(req.actor, req.params.id, { drivers });
+    const back = await shipments.returnToSender(req, shipment.id);
+    res.status(201).json({ trackingNumber: back.trackingNumber });
   });
 
   router.get('/status/:id', customer, async (req, res) => {

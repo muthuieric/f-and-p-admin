@@ -23,7 +23,7 @@ export const prisma = new PrismaClient({ datasourceUrl: url });
 export const CALLBACK_SECRET = 'callback-secret';
 
 export async function reset() {
-  await prisma.$executeRawUnsafe('TRUNCATE "Payment","AuditLog","IdempotencyKey","Location","Vehicle","Shipment","Driver","Customer","Route","Setting" CASCADE');
+  await prisma.$executeRawUnsafe('TRUNCATE "Payment","AuditLog","IdempotencyKey","Location","Vehicle","Shipment","Driver","Customer","Route","Setting","Payout","Invoice","Claim","ApiKey","SavedAddress" CASCADE');
 }
 
 /** Tokens look like "admin:user_a", so tests need no Clerk account. */

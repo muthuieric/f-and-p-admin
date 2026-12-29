@@ -33,6 +33,14 @@ const schema = z.object({
   AT_SENDER_ID: z.string().optional(),
   WEB_URL: z.string().url().transform((v) => v.replace(/\/$/, '')).optional(),
 
+  // Also ask the receiver to pin their location once the package is collected. One more text per delivery.
+  SMS_ASK_LOCATION: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
+
+  // Holding other people's money can need a licence, so this is off until you turn it on
+  COLLECT_GOODS: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+
+  GOOGLE_MAPS_API_KEY: z.string().optional(),
+
   LATE_AFTER_HOURS: z.coerce.number().int().positive().max(1000).default(24),
   LOCATION_RETENTION_DAYS: z.coerce.number().int().min(1).default(90),
   SENTRY_DSN: z.string().url().optional(),

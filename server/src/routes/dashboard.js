@@ -32,7 +32,7 @@ export function dashboardRouter({ prisma, requireRole, cache }) {
         prisma.shipment.groupBy({ by: ['status'], _count: true, where: since ? { createdAt: { gte: since } } : {} }),
         prisma.driver.groupBy({ by: ['status'], _count: true }),
         prisma.vehicle.groupBy({ by: ['status'], _count: true }),
-        prisma.shipment.count({ where: { driverId: null, status: 'Pending' } }),
+        prisma.shipment.count({ where: { driverId: null, status: { notIn: ['Delivered', 'Failed'] } } }),
         prisma.shipment.findMany({
           orderBy: { updatedAt: 'desc' },
           take: 8,
