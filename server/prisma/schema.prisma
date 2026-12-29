@@ -73,11 +73,13 @@ model Shipment {
   acceptedAt          DateTime? // Rider accepted the job
   arrivedAt           DateTime? // Rider entered the destination geofence
   deliveredAt         DateTime?
-  podMethod           String?   // 'signature' or 'otp'
+  podMethod           String?   // 'signature', 'otp' or 'photo'
 
   // --- System Fields ---
   pushToken       String?
   signatureUrl    String?
+  photoUrl        String?
+  receivedBy      String? // Who took the package, when it was left with somebody
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
@@ -169,6 +171,14 @@ model Location {
   driver   Driver   @relation(fields: [driverId], references: [id])
 
   @@index([driverId, createdAt])
+  @@index([createdAt])
+}
+
+// Choices that dispatch makes in the web console, e.g. prices
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
 }
 
 // One row per M-Pesa prompt. Keeps every attempt, so a late callback for an
@@ -189,6 +199,8 @@ model Payment {
   initiatedBy       String?   // Clerk user id, used to route the live update
   createdAt         DateTime  @default(now())
   completedAt       DateTime?
+  checks            Int       @default(0) // Times M-Pesa was asked about an unanswered prompt
+  checkedAt         DateTime?
 
   @@index([createdAt, id])
   @@index([status, createdAt, id])

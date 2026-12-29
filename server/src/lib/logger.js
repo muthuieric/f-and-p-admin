@@ -23,7 +23,12 @@ export function redact(value, depth = 0) {
   return String(value);
 }
 
+let report = () => {};
+/** Also passes every logged error to `fn`, e.g. an alerting service. */
+export const onErrorLogged = (fn) => { report = fn; };
+
 const write = (level) => (message, fields = {}) => {
+  if (level === 'error') report(message, fields);
   if (process.env.LOG_LEVEL === 'silent') return;
   const line = JSON.stringify({ time: new Date().toISOString(), level, message, ...redact(fields) });
   (level === 'error' ? console.error : console.log)(line);

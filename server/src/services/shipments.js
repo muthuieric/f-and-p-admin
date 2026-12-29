@@ -34,25 +34,27 @@ const lateNote = (at) => (Date.now() - at > 60_000 ? { occurredAt: at } : {});
 /** Clears what the earlier attempt recorded when dispatch reopens a finished job. */
 const reopened = (before, to) => {
   if (!['Delivered', 'Failed'].includes(before.status) || ['Delivered', 'Failed'].includes(to)) return {};
-  return { arrivedAt: null, deliveredAt: null, podMethod: null, signatureUrl: null, ...(to === 'Pending' && { acceptedAt: null }) };
+  return { arrivedAt: null, deliveredAt: null, podMethod: null, signatureUrl: null, photoUrl: null, receivedBy: null, ...(to === 'Pending' && { acceptedAt: null }) };
 };
 
 export const RIDER_FIELDS = {
   id: true, trackingNumber: true, status: true, paymentStatus: true, paymentMethod: true, amountDue: true, amountPaid: true,
   mpesaReceipt: true, sender: true, senderName: true, senderPhone: true, pickupAddress: true, pickupLat: true, pickupLng: true,
   receiverName: true, receiverPhone: true, destination: true, destLat: true, destLng: true, packageType: true, weight: true,
-  specialInstructions: true, failureReason: true, signatureUrl: true, podMethod: true, acceptedAt: true, arrivedAt: true,
+  specialInstructions: true, failureReason: true, signatureUrl: true, photoUrl: true, receivedBy: true, podMethod: true, acceptedAt: true, arrivedAt: true,
   deliveredAt: true, driverId: true, createdAt: true, updatedAt: true,
 };
 
-export function createShipmentService({ prisma, realtime, cache, alerts, notify = sendDeliveryConfirmation }) {
+export function createShipmentService({ prisma, realtime, cache, alerts, sms, pricing, notify = sendDeliveryConfirmation }) {
   const changed = (shipment) => {
     cache.invalidate('dashboard:');
     cache.invalidate(`track:${shipment.trackingNumber}`);
     realtime.shipmentUpdated(shipment);
   };
 
-  async function create(ctx, data) {
+  async function create(ctx, input) {
+    // A price typed by dispatch always wins
+    const data = input.amountDue == null ? { ...input, amountDue: (await pricing.quote(input))?.amount ?? null } : input;
     const shipment = await prisma.$transaction(async (tx) => {
       const row = await tx.shipment.create({ data: { ...data, trackingNumber: newTrackingNumber() } });
       await audit(tx, ctx, 'shipment.created', 'shipment', row.id, { status: row.status });
@@ -76,11 +78,13 @@ export function createShipmentService({ prisma, realtime, cache, alerts, notify 
         to,
         ...lateNote(at),
         // Reopening clears the proof from the shipment, so this is the only record of it
-        ...(shipment.podMethod && extra.podMethod === null && { previousProof: { method: shipment.podMethod, signatureUrl: shipment.signatureUrl, deliveredAt: shipment.deliveredAt } }),
+        ...(shipment.podMethod && extra.podMethod === null && { previousProof: { method: shipment.podMethod, signatureUrl: shipment.signatureUrl, photoUrl: shipment.photoUrl, receivedBy: shipment.receivedBy, deliveredAt: shipment.deliveredAt } }),
       });
       return tx.shipment.findUnique({ where: { id: shipment.id } });
     });
     changed(updated);
+    if (to === 'In Transit') sms.onTheWay(updated, at);
+    if (to === 'Delivered' && updated.podMethod === 'photo') sms.leftWith(updated, at);
     if (to === 'Delivered' && updated.senderEmail) void notify(updated.senderEmail, updated.trackingNumber, updated.receiverName);
     return updated;
   }

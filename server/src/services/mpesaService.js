@@ -25,22 +25,43 @@ export function createMpesaClient(config, http = axios) {
     return cached.token;
   }
 
+  const signed = () => {
+    const Timestamp = nairobiTimestamp(new Date());
+    return { BusinessShortCode: config.MPESA_SHORTCODE, Password: Buffer.from(`${config.MPESA_SHORTCODE}${config.MPESA_PASSKEY}${Timestamp}`).toString('base64'), Timestamp };
+  };
+
   return {
+    /**
+     * Asks what became of a prompt. Returns null while there is no final answer.
+     * A success here has no receipt number: only the callback carries it.
+     */
+    async stkQuery(checkoutRequestId) {
+      if (!config.MPESA_SHORTCODE || !config.MPESA_PASSKEY) return null;
+      try {
+        const token = await accessToken();
+        const { data } = await http.post(`${baseURL}/mpesa/stkpushquery/v1/query`, { ...signed(), CheckoutRequestID: checkoutRequestId }, { headers: { Authorization: `Bearer ${token}` }, timeout: 20_000 });
+        // 4999 means the customer hasn't answered yet
+        if (data.ResponseCode !== '0' || !/^\d+$/.test(String(data.ResultCode ?? '')) || String(data.ResultCode) === '4999') return null;
+        return { resultCode: Number(data.ResultCode), resultDesc: String(data.ResultDesc ?? '').slice(0, 500) };
+      } catch (error) {
+        // Safaricom answers "still being processed" with a 500, so this is usually not a fault
+        logger.warn('mpesa query had no answer', { status: error.response?.status, code: error.response?.data?.errorCode ?? error.code });
+        return null;
+      }
+    },
+
     async stkPush({ phoneNumber, amount, reference }) {
       if (!config.MPESA_CALLBACK_SECRET || !config.MPESA_CALLBACK_URL) {
         throw new ApiError(503, 'PAYMENTS_NOT_CONFIGURED', 'M-Pesa payments are not available right now.');
       }
       try {
         const token = await accessToken();
-        const Timestamp = nairobiTimestamp(new Date());
         const callback = new URL(config.MPESA_CALLBACK_URL);
         callback.searchParams.set('secret', config.MPESA_CALLBACK_SECRET);
         const { data } = await http.post(
           `${baseURL}/mpesa/stkpush/v1/processrequest`,
           {
-            BusinessShortCode: config.MPESA_SHORTCODE,
-            Password: Buffer.from(`${config.MPESA_SHORTCODE}${config.MPESA_PASSKEY}${Timestamp}`).toString('base64'),
-            Timestamp,
+            ...signed(),
             TransactionType: 'CustomerPayBillOnline',
             Amount: amount,
             PartyA: phoneNumber,

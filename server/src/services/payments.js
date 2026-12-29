@@ -4,6 +4,11 @@ import { normalizeKenyanPhone } from '../lib/phone.js';
 import { audit } from './audit.js';
 import { parseMpesaDate } from './mpesaService.js';
 
+const FIRST_CHECK_MS = 90_000; // the callback normally arrives well before this
+const MAX_CHECKS = 10; // spread over about 17 hours
+/** Waits 1, 2, 4... minutes between checks of the same payment. */
+export const checkDue = (p, now = Date.now()) => now - (p.checkedAt ?? p.createdAt).getTime() >= (p.checks ? 2 ** (p.checks - 1) * 60_000 : FIRST_CHECK_MS);
+
 const PROMPT_WINDOW_MS = 60_000; // an STK prompt expires on the phone after about a minute
 
 export function createPaymentService({ prisma, config, mpesa, realtime, cache }) {
@@ -64,7 +69,7 @@ export function createPaymentService({ prisma, config, mpesa, realtime, cache })
   }
 
   /** Applies a Daraja callback exactly once, however many times it is delivered. */
-  async function applyCallback(ctx, callback) {
+  async function applyCallback(ctx, callback, { confirmed = false } = {}) {
     const { CheckoutRequestID: checkoutRequestId, ResultCode: resultCode, ResultDesc: resultDesc } = callback;
     const item = (name) => callback.CallbackMetadata?.Item?.find((i) => i.Name === name)?.Value;
 
@@ -82,9 +87,11 @@ export function createPaymentService({ prisma, config, mpesa, realtime, cache })
     }
 
     const paid = resultCode === 0;
-    const amountPaid = paid ? Number(item('Amount')) : null;
-    const receipt = paid ? String(item('MpesaReceiptNumber') ?? '') : null;
-    const matches = paid && amountPaid >= Number(payment.amount) && Boolean(receipt);
+    // M-Pesa's answer to a query has no amount or receipt. The customer can't
+    // change the amount of a prompt, so a success means it was paid in full.
+    const amountPaid = !paid ? null : confirmed ? Number(payment.amount) : Number(item('Amount'));
+    const receipt = paid && !confirmed ? String(item('MpesaReceiptNumber') ?? '') : null;
+    const matches = paid && (confirmed || (amountPaid >= Number(payment.amount) && Boolean(receipt)));
     const status = !paid ? 'Failed' : matches ? 'Paid' : 'Mismatch';
     const completedAt = paid ? parseMpesaDate(item('TransactionDate')) : new Date();
 
@@ -95,7 +102,14 @@ export function createPaymentService({ prisma, config, mpesa, realtime, cache })
         where: { id: payment.id, status: { in: paid ? ['Pending', 'Failed'] : ['Pending'] } },
         data: { status, resultCode, resultDesc, mpesaReceipt: receipt, amountPaid: Number.isFinite(amountPaid) ? amountPaid : null, completedAt },
       });
-      if (!claim.count) return false;
+      if (!claim.count) {
+        // Confirmed by a query earlier; the callback now brings the receipt
+        if (matches && receipt) {
+          const late = await tx.payment.updateMany({ where: { id: payment.id, status: 'Paid', mpesaReceipt: null }, data: { mpesaReceipt: receipt, completedAt } });
+          if (late.count && payment.shipmentId) await tx.shipment.updateMany({ where: { id: payment.shipmentId, mpesaReceipt: null }, data: { mpesaReceipt: receipt, paidAt: completedAt } });
+        }
+        return false;
+      }
 
       if (payment.shipmentId) {
         if (matches) {
@@ -118,7 +132,7 @@ export function createPaymentService({ prisma, config, mpesa, realtime, cache })
           });
         }
       }
-      await audit(tx, ctx, `payment.${status.toLowerCase()}`, 'shipment', payment.shipmentId ?? payment.id, { resultCode });
+      await audit(tx, ctx, `payment.${status.toLowerCase()}`, 'shipment', payment.shipmentId ?? payment.id, { resultCode, ...(confirmed && { source: 'query' }) });
       return true;
     });
     if (!applied) return 'duplicate';
@@ -130,5 +144,21 @@ export function createPaymentService({ prisma, config, mpesa, realtime, cache })
     return status;
   }
 
-  return { requestPayment, applyCallback };
+  /** Asks M-Pesa about prompts whose callback never came. */
+  async function checkUnanswered() {
+    const waiting = await prisma.payment.findMany({
+      where: { status: 'Pending', checks: { lt: MAX_CHECKS }, createdAt: { gte: new Date(Date.now() - 2 * 86_400_000), lt: new Date(Date.now() - FIRST_CHECK_MS) } },
+      orderBy: [{ checks: 'asc' }, { createdAt: 'asc' }],
+      take: 200,
+    });
+    for (const payment of waiting.filter((p) => checkDue(p)).slice(0, 20)) {
+      await prisma.payment.update({ where: { id: payment.id }, data: { checks: { increment: 1 }, checkedAt: new Date() } });
+      const answer = await mpesa.stkQuery(payment.checkoutRequestId);
+      if (!answer) continue;
+      const outcome = await applyCallback({ correlationId: null }, { CheckoutRequestID: payment.checkoutRequestId, ResultCode: answer.resultCode, ResultDesc: answer.resultDesc }, { confirmed: true });
+      logger.info('unanswered payment settled', { outcome });
+    }
+  }
+
+  return { requestPayment, applyCallback, checkUnanswered };
 }

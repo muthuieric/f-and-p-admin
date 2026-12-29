@@ -2,7 +2,7 @@ import { clerkClient } from '@clerk/express';
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
-import { uploadSignature as uploadToImageKit } from './imagekit.js';
+import { uploadPhoto, uploadSignature as uploadToImageKit } from './imagekit.js';
 import { TtlCache } from './lib/cache.js';
 import { createClerkAuthenticator, createRequireRole } from './middleware/auth.js';
 import { cacheHeaders, requestContext } from './middleware/context.js';
@@ -10,6 +10,7 @@ import { errorHandler, notFoundHandler } from './middleware/errors.js';
 import { createIdempotency } from './middleware/idempotency.js';
 import { createLimiters } from './middleware/rateLimit.js';
 import { createRealtime } from './realtime.js';
+import { reportsRouter, settingsRouter } from './routes/admin.js';
 import { dashboardRouter } from './routes/dashboard.js';
 import { driversRouter } from './routes/drivers.js';
 import { geoRouter } from './routes/geo.js';
@@ -23,13 +24,16 @@ import { trackRouter } from './routes/track.js';
 import { usersRouter } from './routes/users.js';
 import { vehiclesRouter } from './routes/vehicles.js';
 import { createCustomerService } from './services/customers.js';
+import { createDispatchService } from './services/dispatch.js';
 import { createDriverService } from './services/drivers.js';
 import { createGeocoder } from './services/geocoding.js';
 import { createExpoSender, createJobAlerts } from './services/jobAlerts.js';
 import { createLocationService } from './services/locations.js';
 import { createMpesaClient } from './services/mpesaService.js';
 import { createPaymentService } from './services/payments.js';
+import { createPricingService } from './services/pricing.js';
 import { createShipmentService } from './services/shipments.js';
+import { createReceiverSms, createSmsSender } from './services/sms.js';
 
 const clerkUsers = {
   get: (id) => clerkClient.users.getUser(id),
@@ -50,16 +54,22 @@ export function createApp({ prisma, config, overrides = {} }) {
     geocoder: overrides.geocoder ?? createGeocoder(config),
     mpesa: overrides.mpesa ?? createMpesaClient(config),
     uploadSignature: overrides.uploadSignature ?? uploadToImageKit,
+    uploadPhoto: overrides.uploadPhoto ?? uploadPhoto,
   };
   const alerts = createJobAlerts({ prisma, sendPush: overrides.sendPush ?? createExpoSender() });
+  const sms = createReceiverSms({ config, sendSms: overrides.sendSms ?? createSmsSender(config) });
+  const pricing = createPricingService(base);
+  const shipments = createShipmentService({ ...base, alerts, sms, pricing, notify: overrides.notify });
   const deps = {
     ...base,
     alerts,
+    pricing,
+    shipments,
+    dispatch: createDispatchService({ prisma, shipments }),
     drivers: createDriverService({ prisma, getUser: users.get }),
     customers: createCustomerService({ prisma, getUser: users.get }),
     locations: createLocationService(base),
     payments: createPaymentService(base),
-    shipments: createShipmentService({ ...base, alerts, notify: overrides.notify }),
   };
 
   const app = express();
@@ -76,9 +86,9 @@ export function createApp({ prisma, config, overrides = {} }) {
   app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
   app.use(base.limiters.global);
 
-  // Signatures are parsed by their own route, with a larger limit, after the sign-in check
+  // Signatures and photos are parsed by their own route, with a larger limit, after the sign-in check
   const json = express.json({ limit: '100kb' });
-  app.use((req, res, next) => (/^\/api\/shipments\/[^/]+\/signature\/?$/i.test(req.path) ? next() : json(req, res, next)));
+  app.use((req, res, next) => (/^\/api\/shipments\/[^/]+\/(signature|photo)\/?$/i.test(req.path) ? next() : json(req, res, next)));
   app.use(cacheHeaders);
 
   app.use('/api/shipments', shipmentsRouter(deps));
@@ -94,9 +104,11 @@ export function createApp({ prisma, config, overrides = {} }) {
   app.use('/api/mpesa', mpesaRouter(deps));
   app.use('/api/payments', paymentsRouter(deps));
   app.use('/api/audit', auditRouter(deps));
+  app.use('/api/reports', reportsRouter(deps));
+  app.use('/api/settings', settingsRouter(deps));
 
   app.use(notFoundHandler);
   app.use(errorHandler);
 
-  return { app, attachRealtime: (server) => realtime.attach(server, { config, authenticateToken, ...deps }) };
+  return { app, payments: deps.payments, attachRealtime: (server) => realtime.attach(server, { config, authenticateToken, ...deps }) };
 }

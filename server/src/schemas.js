@@ -55,13 +55,22 @@ export const customerCreateShipment = z.object({
   destination: required(400),
   paymentMethod: paymentMethod.default('Prepaid'),
   mpesaNumber: optional(20),
+  // The price the customer saw, so they are never charged a different one
+  quotedAmount: z.number().int().nullish(),
 });
+export const quoteRequest = z.object({ pickupLat: lat, pickupLng: lng, destLat: lat, destLng: lng, weight: optional(40) });
+export const bulkAssign = z.object({ shipmentIds: z.array(z.string().max(40)).min(1).max(100), driverId: z.string().min(1).max(40) });
 // When the rider did it, if the phone had no signal at the time
 const occurredAt = z.iso.datetime().transform((v) => new Date(v)).optional().catch(undefined);
 export const riderUpdateShipment = z.object({ status: z.enum(STATUSES), failureReason: optional(300), occurredAt });
 export const acceptShipment = z.object({ occurredAt });
 export const signatureUpload = z.object({
   signature: z.string().max(2_800_000).regex(/^data:image\/png;base64,[A-Za-z0-9+/\r\n]+={0,2}\s*$/, 'Must be a PNG image'),
+  occurredAt,
+});
+export const photoUpload = z.object({
+  photo: z.string().max(2_800_000).regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/\r\n]+={0,2}\s*$/, 'Must be a JPEG image'),
+  receivedBy: required(120),
   occurredAt,
 });
 export const paymentRequest = z.object({ shipmentId: z.string().min(1).max(40), phoneNumber: z.string().min(1).max(20) });

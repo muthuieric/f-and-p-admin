@@ -30,7 +30,7 @@ export function rangeStart(range) {
 
 const pick = (row, fields) => Object.fromEntries(Object.keys(fields).map((k) => [k, row[k]]));
 
-export function shipmentsRouter({ prisma, config, requireRole, idempotent, limiters, shipments, drivers, uploadSignature }) {
+export function shipmentsRouter({ prisma, config, requireRole, idempotent, limiters, shipments, drivers, dispatch, uploadSignature, uploadPhoto }) {
   const router = Router();
   const admin = requireRole('admin');
   const rider = requireRole('driver');
@@ -70,6 +70,15 @@ export function shipmentsRouter({ prisma, config, requireRole, idempotent, limit
     res.status(201).json(await shipments.create(req, { ...body, sender, senderName: body.senderName || sender }));
   });
 
+  router.post('/assign', admin, idempotent, async (req, res) => {
+    const { shipmentIds, driverId } = schemas.bulkAssign.parse(req.body);
+    res.json(await dispatch.assign(req, shipmentIds, driverId));
+  });
+
+  router.get('/:id/suggested-drivers', admin, async (req, res) => {
+    res.json(await dispatch.suggest(await shipments.visibleTo(req.actor, req.params.id, { drivers })));
+  });
+
   router.put('/:id', admin, idempotent, async (req, res) => {
     res.json(await shipments.adminUpdate(req, req.params.id, schemas.adminUpdateShipment.parse(req.body)));
   });
@@ -97,6 +106,15 @@ export function shipmentsRouter({ prisma, config, requireRole, idempotent, limit
     }
     const signatureUrl = await uploadSignature(signature, shipment.trackingNumber);
     res.json(forRider(await shipments.complete(req, shipment, { signatureUrl, podMethod: 'signature' }, occurredAt)));
+  });
+
+  // For packages left with a guard, neighbour or reception
+  router.post('/:id/photo', rider, express.json({ limit: '3mb' }), idempotent, async (req, res) => {
+    const { photo, receivedBy, occurredAt } = schemas.photoUpload.parse(req.body);
+    const shipment = await shipments.forRider(req.params.id, await drivers.current(req.actor));
+    if (shipment.status !== 'In Transit') return res.json(forRider(await shipments.complete(req, shipment, {}))); // rejects, or repeats the earlier result
+    const photoUrl = await uploadPhoto(photo, shipment.trackingNumber);
+    res.json(forRider(await shipments.complete(req, shipment, { photoUrl, receivedBy, podMethod: 'photo' }, occurredAt)));
   });
 
   router.post('/:id/verify-code', rider, limiters.otp, async (req, res) => {

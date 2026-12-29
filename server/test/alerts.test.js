@@ -103,7 +103,7 @@ describe('dispatch changes', () => {
     assert.deepEqual([back.arrivedAt, back.deliveredAt, back.podMethod, back.signatureUrl], [null, null, null, null]);
     assert.ok(back.acceptedAt);
     const log = await prisma.auditLog.findFirst({ where: { entityId: done.id } });
-    assert.deepEqual(log.metadata.previousProof, { method: 'otp', signatureUrl: 'x', deliveredAt: old.toISOString() });
+    assert.deepEqual(log.metadata.previousProof, { method: 'otp', signatureUrl: 'x', photoUrl: null, receivedBy: null, deliveredAt: old.toISOString() });
     // A new signature is needed, and is kept
     const png = 'data:image/png;base64,iVBORw0KGgo=';
     const redone = (await as('driver:user_d1').post(`/api/shipments/${done.id}/signature`).send({ signature: png })).body;

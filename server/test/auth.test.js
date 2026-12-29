@@ -12,14 +12,16 @@ const ADMIN_ROUTES = [
   ['get', '/api/vehicles'], ['post', '/api/vehicles'], ['put', '/api/vehicles/x'], ['delete', '/api/vehicles/x'],
   ['get', '/api/routes'], ['post', '/api/routes'], ['put', '/api/routes/x'], ['delete', '/api/routes/x'],
   ['get', '/api/dashboard/stats'], ['get', '/api/payments'], ['get', '/api/audit'], ['get', '/api/locations/latest'],
+  ['get', '/api/reports'], ['get', '/api/reports/shipments.csv'], ['get', '/api/settings/pricing'], ['put', '/api/settings/pricing'],
+  ['post', '/api/shipments/assign'], ['get', '/api/shipments/x/suggested-drivers'],
   ['post', '/api/users/set-role'], ['post', '/api/users/remove-role'],
 ];
 const RIDER_ROUTES = [
   ['get', '/api/drivers'], ['get', '/api/drivers/tasks'], ['post', '/api/drivers/initiate-payment'], ['post', '/api/locations'], ['post', '/api/locations/batch'],
-  ['post', '/api/shipments/x/accept'], ['put', '/api/shipments/x/secure'], ['post', '/api/shipments/x/signature'], ['post', '/api/shipments/x/verify-code'],
+  ['post', '/api/shipments/x/accept'], ['put', '/api/shipments/x/secure'], ['post', '/api/shipments/x/signature'], ['post', '/api/shipments/x/photo'], ['post', '/api/drivers/push-token'], ['delete', '/api/drivers/push-token'], ['post', '/api/shipments/x/verify-code'],
 ];
 const SIGNED_IN = [
-  ['get', '/api/shipments/x'], ['get', '/api/portal/my-shipments'], ['post', '/api/portal/my-shipments'], ['get', '/api/portal/status/x'],
+  ['get', '/api/shipments/x'], ['get', '/api/portal/my-shipments'], ['post', '/api/portal/my-shipments'], ['get', '/api/portal/status/x'], ['post', '/api/portal/quote'],
   ['post', '/api/mpesa/stkpush'], ['get', '/api/geo/search?q=abc'], ['get', '/api/geo/reverse'], ['get', '/api/geo/route'],
 ];
 

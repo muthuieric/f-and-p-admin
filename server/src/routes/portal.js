@@ -12,10 +12,10 @@ import { shipmentSearch } from './shipments.js';
 const CUSTOMER_FIELDS = {
   id: true, trackingNumber: true, status: true, paymentStatus: true, paymentMethod: true, amountDue: true, amountPaid: true, mpesaReceipt: true,
   sender: true, senderName: true, pickupAddress: true, receiverName: true, receiverPhone: true, destination: true, packageType: true, weight: true,
-  specialInstructions: true, failureReason: true, signatureUrl: true, podMethod: true, arrivedAt: true, deliveredAt: true, createdAt: true, updatedAt: true,
+  specialInstructions: true, failureReason: true, signatureUrl: true, photoUrl: true, receivedBy: true, podMethod: true, arrivedAt: true, deliveredAt: true, createdAt: true, updatedAt: true,
 };
 
-export function portalRouter({ prisma, config, requireRole, idempotent, limiters, customers, drivers, shipments, payments }) {
+export function portalRouter({ prisma, config, requireRole, idempotent, limiters, customers, drivers, shipments, payments, pricing }) {
   const router = Router();
   const customer = requireRole('customer', 'admin');
 
@@ -33,12 +33,17 @@ export function portalRouter({ prisma, config, requireRole, idempotent, limiters
     });
   });
 
+  router.post('/quote', customer, limiters.geocoding, async (req, res) => {
+    res.json(await pricing.quote(schemas.quoteRequest.parse(req.body)) ?? { amount: null, distanceKm: null });
+  });
+
   router.post('/my-shipments', customer, limiters.payments, idempotent, async (req, res) => {
-    const { mpesaNumber, ...body } = schemas.customerCreateShipment.parse(req.body);
+    const { mpesaNumber, quotedAmount, ...body } = schemas.customerCreateShipment.parse(req.body);
     // Check before creating anything, so a typo doesn't leave a stray shipment
     if (body.paymentMethod === 'Prepaid' && !normalizeKenyanPhone(mpesaNumber)) {
       throw badRequest('INVALID_PHONE', 'Enter a valid Safaricom number, for example 0712345678.');
     }
+    await pricing.assertQuoted(body, quotedAmount);
     const me = await customers.ensure(req.actor.userId);
     const shipment = await shipments.create(req, {
       ...body,

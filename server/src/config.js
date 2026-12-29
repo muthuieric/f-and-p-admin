@@ -27,6 +27,16 @@ const schema = z.object({
   DELIVERY_OTP_SECRET: z.string().min(16).optional(),
   GEOFENCE_RADIUS_M: z.coerce.number().positive().default(150),
 
+  // Texts to the receiver, through Africa's Talking
+  AT_USERNAME: z.string().optional(),
+  AT_API_KEY: z.string().optional(),
+  AT_SENDER_ID: z.string().optional(),
+  WEB_URL: z.string().url().transform((v) => v.replace(/\/$/, '')).optional(),
+
+  LATE_AFTER_HOURS: z.coerce.number().int().positive().max(1000).default(24),
+  LOCATION_RETENTION_DAYS: z.coerce.number().int().min(1).default(90),
+  SENTRY_DSN: z.string().url().optional(),
+
   MAPBOX_TOKEN: z.string().optional(),
   PHOTON_URL: z.string().url().default('https://photon.komoot.io'),
   OSRM_URL: z.string().url().default('https://router.project-osrm.org'),

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { utc } from '../lib/sql.js';
 import * as schemas from '../schemas.js';
 import { rangeStart } from './shipments.js';
 
@@ -9,10 +10,9 @@ const DAILY_DAYS = 14;
 async function dailyCounts(prisma) {
   const since = new Date(rangeStart('today').getTime() - (DAILY_DAYS - 1) * 86_400_000);
   const nairobiDay = (d) => new Date(d.getTime() + 3 * 3_600_000).toISOString().slice(0, 10);
-  // Prisma stores UTC in columns without a time zone
   const [booked, delivered] = await Promise.all([
-    prisma.$queryRaw`SELECT to_char("createdAt" + interval '3 hours', 'YYYY-MM-DD') AS day, count(*)::int AS n FROM "Shipment" WHERE "createdAt" >= ${since}::timestamptz AT TIME ZONE 'UTC' GROUP BY 1`,
-    prisma.$queryRaw`SELECT to_char("deliveredAt" + interval '3 hours', 'YYYY-MM-DD') AS day, count(*)::int AS n FROM "Shipment" WHERE "deliveredAt" >= ${since}::timestamptz AT TIME ZONE 'UTC' GROUP BY 1`,
+    prisma.$queryRaw`SELECT to_char("createdAt" + interval '3 hours', 'YYYY-MM-DD') AS day, count(*)::int AS n FROM "Shipment" WHERE "createdAt" >= ${utc(since)} GROUP BY 1`,
+    prisma.$queryRaw`SELECT to_char("deliveredAt" + interval '3 hours', 'YYYY-MM-DD') AS day, count(*)::int AS n FROM "Shipment" WHERE "deliveredAt" >= ${utc(since)} GROUP BY 1`,
   ]);
   const on = (rows, day) => rows.find((r) => r.day === day)?.n ?? 0;
   return Array.from({ length: DAILY_DAYS }, (_, i) => {
