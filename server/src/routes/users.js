@@ -5,7 +5,7 @@ import { audit } from '../services/audit.js';
 
 const userId = z.string().regex(/^user_\w+$/, 'Invalid user id');
 
-export function usersRouter({ prisma, requireRole, users, drivers, realtime }) {
+export function usersRouter({ prisma, requireRole, users, drivers, realtime, twoStep }) {
   const router = Router();
   router.use(requireRole('admin'));
 
@@ -13,6 +13,7 @@ export function usersRouter({ prisma, requireRole, users, drivers, realtime }) {
     if (id === req.actor.userId) throw badRequest('OWN_ROLE', "You can't change your own role. Ask another admin.");
     await users.setRole(id, role);
     if (role === 'driver') await drivers.ensure(id);
+    if (role !== 'admin') await twoStep.forget(id);
     await audit(prisma, req, 'user.role_changed', 'user', id, { role });
     realtime.disconnectUser(id); // reconnects with the new permissions
   }
@@ -26,6 +27,13 @@ export function usersRouter({ prisma, requireRole, users, drivers, realtime }) {
     const { id } = z.object({ id: userId }).parse(req.body);
     await setRole(req, id, null);
     res.json({ success: true, role: null });
+  });
+  // For an admin with a new phone. Never your own: a stolen, open console must not be able to.
+  router.post('/reset-two-step', async (req, res) => {
+    const { id } = z.object({ id: userId }).parse(req.body);
+    if (id === req.actor.userId) throw badRequest('OWN_TWO_STEP', "You can't reset your own two-step sign-in. Ask another admin.");
+    await twoStep.reset(req, id);
+    res.json({ success: true });
   });
   return router;
 }

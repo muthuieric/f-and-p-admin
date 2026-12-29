@@ -10,6 +10,8 @@ const listQuery = pageQuery.extend({
   q: schemas.search,
   status: schemas.anyOr(z.enum([...STATUSES, 'Open'])),
   driverId: schemas.anyOr(z.string().max(40)),
+  // Only those where the pin and the address, or the pin and the rider, are far apart
+  pin: schemas.anyOr(z.enum(['check'])),
   range: schemas.anyOr(z.enum(['today', 'week', 'month', 'year'])),
 });
 
@@ -34,12 +36,13 @@ export function shipmentsRouter({ prisma, config, requireRole, idempotent, limit
   const rider = requireRole('driver');
 
   const list = async (req, res) => {
-    const { q, status, driverId, range, ...page } = listQuery.parse(req.query);
+    const { q, status, driverId, range, pin, ...page } = listQuery.parse(req.query);
     const since = rangeStart(range);
     res.json(await paginate(prisma.shipment, {
       page,
       where: {
         ...shipmentSearch(q),
+        ...(pin && { AND: [{ OR: [{ pinIssue: { in: ['pickup', 'delivery'] } }, { deliveredOffKm: { not: null } }] }] }),
         ...(status && { status: status === 'Open' ? { notIn: ['Delivered', 'Failed'] } : status }),
         ...(driverId && { driverId: driverId === 'unassigned' ? null : driverId }),
         ...(since && { createdAt: { gte: since } }),
@@ -60,6 +63,7 @@ export function shipmentsRouter({ prisma, config, requireRole, idempotent, limit
     if (req.actor.role !== 'admin') { // between us and the rider
       delete shipment.riderPay;
       delete shipment.riderKm;
+      delete shipment.deliveredOffKm;
     }
     res.json({ ...shipment, driver, deliveryCode: active ? deliveryCode(config.DELIVERY_OTP_SECRET, shipment.id) : null });
   });

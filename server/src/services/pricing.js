@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { TtlCache } from '../lib/cache.js';
 import { conflict } from '../lib/errors.js';
 import { audit } from './audit.js';
+import { createPinCheck, isFar, OK } from './pinCheck.js';
 
 const KEY = 'pricing';
 const MAX = 250_000; // M-Pesa's limit for one payment
@@ -40,6 +41,7 @@ export function createPricingService({ prisma, geocoder }) {
   // The road distance can change with traffic. Keeping it makes the price that
   // is charged the same as the price that was shown.
   const distances = new TtlCache({ max: 5000 });
+  const checkPins = createPinCheck(geocoder);
 
   async function rules() {
     const row = await prisma.setting.findUnique({ where: { key: KEY } });
@@ -64,9 +66,21 @@ export function createPricingService({ prisma, geocoder }) {
     return { amount: priceOf(r, km, parseKg(weight)), distanceKm: Math.round(km * 10) / 10 };
   }
 
+  /**
+   * For bookings we didn't make ourselves. A pin far from the typed address gets
+   * no automatic price: dispatch looks at it and sets one.
+   */
+  async function customerQuote(booking) {
+    const price = await quote(booking);
+    if (!price) return { amount: null, distanceKm: null, pin: OK };
+    const pin = await checkPins(booking);
+    return isFar(pin) ? { amount: null, distanceKm: null, pin } : { ...price, pin };
+  }
+
   return {
     rules,
     quote,
+    customerQuote,
     distanceKm,
     async save(ctx, value) {
       await prisma.$transaction([
@@ -76,10 +90,10 @@ export function createPricingService({ prisma, geocoder }) {
       return value;
     },
     /** Stops a customer being charged a price they didn't see. */
-    async assertQuoted(booking, quoted) {
+    assertQuoted(now, quoted) {
       if (quoted == null) return;
-      const now = await quote(booking);
-      if (now && now.amount !== quoted) throw conflict('PRICE_CHANGED', `The price is now KES ${now.amount.toLocaleString('en-KE')}. Check it and book again.`);
+      if (isFar(now.pin)) throw conflict('PIN_FAR', `The ${now.pin.issue} pin is about ${now.pin.km} km from the address you typed. Move the pin and book again.`);
+      if (now.amount != null && now.amount !== quoted) throw conflict('PRICE_CHANGED', `The price is now KES ${now.amount.toLocaleString('en-KE')}. Check it and book again.`);
     },
   };
 }

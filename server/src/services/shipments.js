@@ -1,6 +1,8 @@
 import { randomInt } from 'node:crypto';
 import { sendDeliveryConfirmation } from '../email.js';
 import { badRequest, conflict, notFound } from '../lib/errors.js';
+import { distanceMeters } from '../lib/geo.js';
+import { logger } from '../lib/logger.js';
 import { audit } from './audit.js';
 
 export const STATUSES = ['Pending', 'Collected', 'Warehouse', 'In Transit', 'Delivered', 'Failed'];
@@ -19,6 +21,8 @@ export const canRiderMove = (from, to) => RIDER_TRANSITIONS[from]?.includes(to) 
 const ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'; // no 0/O, 1/I/L
 export const newTrackingNumber = () => `FP${Array.from({ length: 8 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('')}`;
 
+const OFF_PIN_M = 5000;
+const OFF_WINDOW_MS = 10 * 60_000;
 const MAX_OFFLINE_MS = 7 * 24 * 3_600_000;
 /**
  * When a rider's action really happened. Phones without a signal send it later.
@@ -34,7 +38,7 @@ const lateNote = (at) => (Date.now() - at > 60_000 ? { occurredAt: at } : {});
 /** Clears what the earlier attempt recorded when dispatch reopens a finished job. */
 const reopened = (before, to) => {
   if (!['Delivered', 'Failed'].includes(before.status) || ['Delivered', 'Failed'].includes(to)) return {};
-  return { arrivedAt: null, deliveredAt: null, podMethod: null, signatureUrl: null, photoUrl: null, receivedBy: null, riderPay: null, riderKm: null, failedFrom: null, ...(to === 'Pending' && { acceptedAt: null }) };
+  return { arrivedAt: null, deliveredAt: null, podMethod: null, signatureUrl: null, photoUrl: null, receivedBy: null, riderPay: null, riderKm: null, deliveredOffKm: null, failedFrom: null, ...(to === 'Pending' && { acceptedAt: null }) };
 };
 
 export const RIDER_FIELDS = {
@@ -61,6 +65,23 @@ export function createShipmentService({ prisma, config, realtime, cache, alerts,
     realtime.shipmentUpdated(shipment);
   };
 
+  /** How far the rider was from the pin at delivery, in km. Null when that is close, or not known. */
+  async function awayFromPin({ driverId, destLat, destLng }, at) {
+    if (!driverId || destLat == null) return null;
+    try {
+      const seen = await prisma.location.findFirst({
+        where: { driverId, createdAt: { gte: new Date(at.getTime() - OFF_WINDOW_MS) }, recordedAt: { gte: new Date(at.getTime() - OFF_WINDOW_MS), lte: new Date(at.getTime() + 60_000) } },
+        orderBy: { recordedAt: 'desc' },
+        select: { latitude: true, longitude: true },
+      });
+      const away = seen && distanceMeters({ lat: seen.latitude, lng: seen.longitude }, { lat: destLat, lng: destLng });
+      return away > OFF_PIN_M ? Math.round(away / 100) / 10 : null;
+    } catch (error) {
+      logger.error('delivery position check failed', { error }); // must not stop the delivery
+      return null;
+    }
+  }
+
   /** Our price would never be collected in these cases. */
   function assertMethod(method, { goodsAmount, customerId }) {
     if (method === 'Deduct' && !goodsAmount) throw badRequest('GOODS_REQUIRED', 'There is no money to take the price from on this shipment.');
@@ -70,8 +91,8 @@ export function createShipmentService({ prisma, config, realtime, cache, alerts,
   /** `check` runs in the same transaction, for rules that parallel bookings could slip past. */
   async function create(ctx, input, check) {
     assertMethod(input.paymentMethod, input);
-    // A price typed by dispatch always wins
-    const data = input.amountDue == null ? { ...input, amountDue: (await pricing.quote(input))?.amount ?? null } : input;
+    // A price typed by dispatch always wins. A pin in the wrong place gives no price.
+    const data = input.amountDue == null && !input.pinIssue ? { ...input, amountDue: (await pricing.quote(input))?.amount ?? null } : input;
     const shipment = await prisma.$transaction(async (tx) => {
       await check?.(tx);
       const row = await tx.shipment.create({ data: { ...data, trackingNumber: newTrackingNumber() } });
@@ -86,10 +107,12 @@ export function createShipmentService({ prisma, config, realtime, cache, alerts,
   /** Changes status only if it is still `from`, so two people can't overwrite each other. */
   async function transition(ctx, shipment, to, extra = {}, at = new Date()) {
     const pay = to === 'Delivered' && shipment.driverId ? await riderPay.forDelivery(shipment) : { riderPay: null, riderKm: null };
+    // Dispatch may mark a job delivered later, from the office. Only the rider's own tap says where it was.
+    const deliveredOffKm = to === 'Delivered' && ctx.actor?.role === 'driver' ? await awayFromPin(shipment, at) : null;
     const updated = await prisma.$transaction(async (tx) => {
       const { count } = await tx.shipment.updateMany({
         where: { id: shipment.id, status: shipment.status },
-        data: { ...extra, status: to, ...(to === 'Delivered' && pay), ...(to === 'Failed' && { failedFrom: shipment.status }), ...(to === 'Delivered' && { deliveredAt: at, failureReason: null }) },
+        data: { ...extra, status: to, ...(to === 'Delivered' && { ...pay, deliveredOffKm }), ...(to === 'Failed' && { failedFrom: shipment.status }), ...(to === 'Delivered' && { deliveredAt: at, failureReason: null }) },
       });
       if (!count) throw conflict('STATUS_CHANGED', 'This shipment was just updated by someone else. Refresh and try again.');
       await audit(tx, ctx, 'shipment.status_changed', 'shipment', shipment.id, {
@@ -174,7 +197,7 @@ export function createShipmentService({ prisma, config, realtime, cache, alerts,
     throw conflict('INVALID_TRANSITION', `Proof of delivery can't be added while the shipment is ${shipment.status}.`);
   }
 
-  async function adminUpdate(ctx, id, { status, ...data }) {
+  async function adminUpdate(ctx, id, { status, pinChecked, ...data }) {
     const before = await prisma.shipment.findUnique({ where: { id } });
     if (!before) throw notFound('Shipment');
     if (data.amountDue !== undefined && before.paymentStatus === 'Paid' && Number(data.amountDue) !== Number(before.amountDue)) {
@@ -191,6 +214,13 @@ export function createShipmentService({ prisma, config, realtime, cache, alerts,
     if (data.pickupAddress !== undefined && data.pickupAddress !== before.pickupAddress) {
       data.pickupLat ??= null;
       data.pickupLng ??= null;
+    }
+    // Dispatch has looked at it: by saying so, by setting a price, or by moving the pin
+    const moved = ['pickupLat', 'pickupLng', 'destLat', 'destLng'].some((k) => data[k] !== undefined && data[k] !== before[k]);
+    if (pinChecked) data.deliveredOffKm = null;
+    if (before.pinIssue && (pinChecked || moved || data.amountDue != null)) {
+      Object.assign(data, { pinIssue: null, pinIssueKm: null });
+      if (before.amountDue == null && data.amountDue == null) data.amountDue = (await pricing.quote({ ...before, ...data }))?.amount ?? null;
     }
     if (data.paymentMethod !== undefined && data.paymentMethod !== before.paymentMethod) assertMethod(data.paymentMethod, before);
     // The shop's money already covers our price
@@ -239,6 +269,7 @@ export function createShipmentService({ prisma, config, realtime, cache, alerts,
       receiverName: s.senderName ?? s.sender, receiverPhone: s.senderPhone, destination: s.pickupAddress, destLat: s.pickupLat, destLng: s.pickupLng,
       packageType: s.packageType, weight: s.weight, declaredValue: s.declaredValue, specialInstructions: `Return of ${s.trackingNumber}`,
       paymentMethod: s.paymentMethod === 'Account' ? 'Account' : 'COD',
+      pinIssue: { pickup: 'delivery', delivery: 'pickup' }[s.pinIssue] ?? null, pinIssueKm: s.pinIssueKm,
     });
   }
 

@@ -45,6 +45,7 @@ Every variable is described in [`server/.env.example`](server/.env.example) and 
 | `MPESA_CALLBACK_SECRET` | API | Payment results without it are refused |
 | `DEFAULT_SHIPMENT_AMOUNT` | API | Price used when dispatch hasn't set one |
 | `DELIVERY_OTP_SECRET` | API | Turns on delivery codes |
+| `TWO_STEP_SECRET` | API | Encrypts what admins' authenticator codes are made from. Uses `DELIVERY_OTP_SECRET` when empty. The API won't start without one of them |
 | `TRUST_PROXY` | API | Number of proxies in front of the API. If it is wrong, rate limits and the M-Pesa address check are wrong too |
 | `AT_USERNAME`, `AT_API_KEY`, `AT_SENDER_ID` | API | Texts the receiver through Africa's Talking when the rider sets off, and when a package is left with somebody. Each text costs money |
 | `WEB_URL` | API | The web app's address, for the tracking link in texts |
@@ -100,6 +101,10 @@ M-Pesa's confirmation sometimes never arrives. The API then asks M-Pesa itself, 
 
 - `server/test/security.test.js` holds the attacks that were tried on this system. Add a test there when you fix a new one.
 - **Driver app 1.0** marked jobs delivered before sending proof, so a rider could skip the proof. The API now refuses that. If riders still use 1.0, set `ALLOW_OLD_DRIVER_APP=true` until all of them have updated, then remove it.
+- **Admins enter a code from an authenticator app**, and again after 12 hours. The API checks it on every admin request, so a stolen password or sign-in is not enough. Every admin should set it up right after the release: until then, whoever signs in first can. `ADMIN_TWO_STEP=false` switches it off, for your own computer.
+- An admin who lost their phone uses a recovery code, or another admin resets them under Users. If the only admin has lost both, run `npm run reset-two-step -- user_123` on the server, with the user id from Clerk.
+- **Signatures and photos** are private files. The API gives out links that stop working after one to two hours. Files uploaded before this are still public: turn on "Restrict unsigned image URLs" in ImageKit's security settings to close those too.
+- **Pins in the wrong place:** a customer's booking gets no automatic price when a pin is more than 5 km from the typed address. Deliveries made more than 5 km from the pin are marked too. Both are under Shipments, "Map pins: To check". An address the map doesn't know can't be compared.
 - Without the receiver's private link, tracking doesn't show the exact delivery point.
 - Browser sign-ins are accepted only from the addresses in `CORS_ORIGINS`.
 - Report a leaked secret as an incident: replace it at the provider first, then in the settings.

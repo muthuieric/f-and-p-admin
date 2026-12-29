@@ -14,6 +14,9 @@ export class ApiError extends Error {
   }
 }
 
+/** Sent to the page when the API wants an authenticator code first. */
+export const TWO_STEP_EVENT = "two-step-required";
+
 const RETRYABLE = new Set([0, 408, 429, 502, 503, 504]);
 const MAX_ATTEMPTS = 3;
 const TIMEOUT_MS = 20_000;
@@ -34,6 +37,7 @@ async function once<T>(url: string, init: RequestInit, blob = false): Promise<T>
   if (blob && res.ok) return (await res.blob()) as T;
   const body = await res.json().catch(() => null);
   if (!res.ok) {
+    if (body?.code === "TWO_STEP_REQUIRED" && typeof window !== "undefined") window.dispatchEvent(new Event(TWO_STEP_EVENT));
     throw new ApiError(
       body?.detail ?? body?.error ?? "Something went wrong. Please try again.",
       res.status,

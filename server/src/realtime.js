@@ -52,7 +52,7 @@ export function createRealtime() {
       io?.in(user(userId)).disconnectSockets(true);
     },
 
-    attach(httpServer, { config, authenticateToken, locations, drivers }) {
+    attach(httpServer, { config, authenticateToken, twoStep, locations, drivers }) {
       io = new Server(httpServer, { cors: { origin: config.CORS_ORIGINS }, maxHttpBufferSize: 100_000 });
 
       const open = new Map();
@@ -63,6 +63,8 @@ export function createRealtime() {
           const token = socket.handshake.auth?.token;
           const actor = await authenticateToken(token);
           if (token && !actor) return next(new Error('UNAUTHENTICATED'));
+          // Without a code, an admin's connection only gets what any visitor's gets
+          socket.data.adminUntil = actor?.role === 'admin' ? await twoStep.verifiedUntil(actor) : null;
           const key = actor ? `user:${actor.userId}` : `ip:${socketAddress(socket, config.TRUST_PROXY)}`;
           const count = open.get(key) ?? 0;
           if (count >= (actor ? MAX_PER_USER : MAX_PER_ADDRESS)) return next(new Error('TOO_MANY_CONNECTIONS'));
@@ -87,7 +89,11 @@ export function createRealtime() {
         });
 
         if (actor) socket.join(user(actor.userId));
-        if (actor?.role === 'admin') socket.join(ADMIN);
+        if (socket.data.adminUntil) {
+          socket.join(ADMIN);
+          const timer = setTimeout(() => socket.leave(ADMIN), Math.min(socket.data.adminUntil - Date.now(), 86_400_000));
+          socket.on('disconnect', () => clearTimeout(timer));
+        }
 
         // Identity comes from the verified token; any driverId in the payload is ignored
         socket.on('driverLocationUpdate', async (payload) => {

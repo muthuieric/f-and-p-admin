@@ -46,6 +46,7 @@ export function startJobs({ prisma, config, payments }) {
   const timers = [
     every(60_000, 'payment check', () => payments.checkUnanswered()),
     every(3_600_000, 'idempotency purge', () => purgeIdempotencyKeys(prisma)),
+    every(3_600_000, 'two-step purge', () => prisma.twoStepSession.deleteMany({ where: { expiresAt: { lt: new Date() } } })),
     every(6 * 3_600_000, 'location purge', async () => {
       const deleted = await purgeLocations(prisma, config.LOCATION_RETENTION_DAYS);
       await forgetPoints(prisma);

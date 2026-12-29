@@ -54,11 +54,12 @@ export function createReceiverService({ prisma, config, shipments, cache, realti
       if (distanceMeters(at, anchor) > MAX_MOVE_M) {
         throw conflict('TOO_FAR', 'That is more than 5 km from the delivery address. Ask the sender to change the address.');
       }
-      const price = s.amountDue == null ? (await pricing.quote({ ...s, destLat: lat, destLng: lng }))?.amount : undefined;
+      // Without an earlier point to measure from, this pin could be anywhere too
+      const quote = s.amountDue == null ? await pricing.customerQuote({ ...s, destLat: lat, destLng: lng }) : null;
       const updated = await prisma.$transaction(async (tx) => {
         const { count } = await tx.shipment.updateMany({
           where: { id: s.id, status: s.status },
-          data: { destLat: lat, destLng: lng, pinnedByReceiver: true, anchorLat: anchor.lat, anchorLng: anchor.lng, arrivedAt: null, ...(price != null && { amountDue: price }) },
+          data: { destLat: lat, destLng: lng, pinnedByReceiver: true, anchorLat: anchor.lat, anchorLng: anchor.lng, arrivedAt: null, ...(quote && { amountDue: quote.amount, pinIssue: quote.pin.issue, pinIssueKm: quote.pin.km }) },
         });
         if (!count) throw conflict('STATUS_CHANGED', 'This delivery was just updated. Try again.');
         await audit(tx, ctxOf(req), 'shipment.pinned', 'shipment', s.id);

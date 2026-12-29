@@ -12,6 +12,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useShortcuts } from "@/hooks/use-shortcuts";
+import { useApiClient } from "@/lib/api";
+import { errorMessage } from "@/lib/http";
 import type { Role } from "@/types";
 
 interface UserRow {
@@ -33,6 +35,8 @@ interface Props {
 
 export default function UserManagementClient({ users, total, page, pageSize, query, currentUserId }: Props) {
   const router = useRouter();
+  const api = useApiClient();
+  const [resetting, setResetting] = useState<UserRow | null>(null);
   const [text, setText] = useState(query);
   const [change, setChange] = useState<{ user: UserRow; role: Role } | null>(null);
   const [pending, startTransition] = useTransition();
@@ -51,6 +55,15 @@ export default function UserManagementClient({ users, total, page, pageSize, que
       if (error) toast.error(`${user.name}'s role was not changed`, { description: error });
       else toast.success(`${user.name} is now ${LABELS[role].toLowerCase()}`);
     });
+  };
+  const resetTwoStep = async (user: UserRow) => {
+    setResetting(null);
+    try {
+      await api.post("/users/reset-two-step", { id: user.id });
+      toast.success(`${user.name} sets up two-step sign-in again at the next visit`);
+    } catch (error) {
+      toast.error("Two-step sign-in was not reset", { description: errorMessage(error) });
+    }
   };
   const last = Math.max(1, Math.ceil(total / pageSize));
 
@@ -72,6 +85,7 @@ export default function UserManagementClient({ users, total, page, pageSize, que
                   <p className="font-semibold">{u.name}{u.id === currentUserId && <span className="font-normal text-stone-600"> (you)</span>}</p>
                   <p className="truncate text-sm text-stone-700">{u.email}</p>
                 </div>
+                {u.role === "admin" && u.id !== currentUserId && <Button variant="outline" className="h-10" onClick={() => setResetting(u)}>Reset two-step sign-in</Button>}
                 <Select value={u.role} disabled={pending || u.id === currentUserId} onValueChange={(role) => setChange({ user: u, role: role as Role })}>
                   <SelectTrigger aria-label={`Role for ${u.name}`} className="h-10! w-full sm:w-40"><SelectValue /></SelectTrigger>
                   <SelectContent>{(Object.keys(LABELS) as Role[]).map((r) => <SelectItem key={r} value={r}>{LABELS[r]}</SelectItem>)}</SelectContent>
@@ -90,6 +104,9 @@ export default function UserManagementClient({ users, total, page, pageSize, que
       </div>
       <ConfirmDialog open={Boolean(change)} onClose={() => setChange(null)} title={`Make ${change?.user.name} ${change ? LABELS[change.role].toLowerCase() : ""}?`} confirmLabel="Change role" onConfirm={() => change && apply(change)}>
         {change?.role === "admin" ? "They will be able to see all customer data, change any shipment and manage users." : change?.role === "driver" ? "They will be able to use the driver app, and lose any admin access." : "They will lose any admin or driver access."}
+      </ConfirmDialog>
+      <ConfirmDialog open={Boolean(resetting)} onClose={() => setResetting(null)} title={`Reset two-step sign-in for ${resetting?.name}?`} confirmLabel="Reset" onConfirm={() => resetting && void resetTwoStep(resetting)}>
+        Do this only when they ask you in person or by phone. Whoever signs in to their account next can connect a new authenticator app.
       </ConfirmDialog>
     </>
   );

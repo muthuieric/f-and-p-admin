@@ -8,6 +8,7 @@
     "dev": "nodemon index.js",
     "build": "prisma generate",
     "migrate": "prisma migrate deploy",
+    "reset-two-step": "node scripts/reset-two-step.js",
     "seed:routes": "node prisma/seed-routes.js",
     "test": "node --test --test-concurrency=1 test/*.test.js"
   },

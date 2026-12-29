@@ -117,6 +117,9 @@ model Shipment {
   pinnedByReceiver Boolean  @default(false)
   anchorLat       Float?    // Where the receiver's pin is measured from, so small moves can't add up
   anchorLng       Float?
+  pinIssue        String?   // 'pickup' or 'delivery': that pin is far from the typed address. 'unknown': the map can't find the address
+  pinIssueKm      Float?
+  deliveredOffKm  Float?    // Set when the rider was far from the pin at delivery
 
   // --- Money collected for the shop, separate from our own price ---
   goodsAmount     Int?
@@ -169,6 +172,28 @@ model Driver {
   pushTokens PushToken[]
 
   @@index([createdAt, id])
+}
+
+// An admin's authenticator app
+model TwoStep {
+  userId        String    @id
+  secret        String    // Encrypted
+  confirmedAt   DateTime? // Set once the first code was right
+  lastCounter   Int       @default(0) // A code can be used once
+  recoveryCodes String[]  @default([]) // Hashes
+  createdAt     DateTime  @default(now())
+  sessions      TwoStepSession[]
+}
+
+// Sign-ins that have entered a code
+model TwoStepSession {
+  sessionId String   @id
+  userId    String
+  account   TwoStep  @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  expiresAt DateTime
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 // Phones that receive job alerts. A shared phone belongs to whoever signed in last.

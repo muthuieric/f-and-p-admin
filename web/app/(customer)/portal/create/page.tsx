@@ -71,7 +71,7 @@ export default function CreateShipmentPage() {
     }));
   }, [earlier]);
   const set = <K extends keyof typeof form>(key: K) => (value: (typeof form)[K]) => setForm((f) => ({ ...f, [key]: value }));
-  const quote = useQuote(form.pickup.point, form.destination.point, useDebounced(form.weight, 500));
+  const quote = useQuote(form.pickup, form.destination, useDebounced(form.weight, 500), { checkPins: true });
   // One key per version of the form: resending the same booking can't create two
   const attempt = useRef({ body: "", key: "" });
   const sender = senderName ?? user?.fullName ?? ""; // Clerk loads after the first render
@@ -105,7 +105,7 @@ export default function CreateShipmentPage() {
       router.push(method === "Prepaid" ? `/payment?shipment=${res.shipmentId}${res.checkoutRequestId ? "&waiting=1" : ""}` : "/portal");
     } catch (err) {
       setError(err);
-      if (err instanceof ApiError && err.code === "PRICE_CHANGED") void quote?.refresh();
+      if (err instanceof ApiError && ["PRICE_CHANGED", "PIN_FAR"].includes(err.code)) void quote?.refresh();
       setBusy(false);
     }
   };
@@ -155,6 +155,11 @@ export default function CreateShipmentPage() {
             <span><span className="block font-semibold">Price</span><span className="text-sm text-stone-300">{quote.distanceKm} km by road</span></span>
             <span className="font-display text-5xl tabular-nums">{formatMoney(quote.amount)}</span>
           </div>
+        )}
+        {quote?.pin?.km != null && (
+          <p role="alert" className="rounded-2xl bg-amber-100 p-4 text-sm text-amber-950">
+            The {quote.pin.issue} pin is about {quote.pin.km} km from the address you typed. Move the pin to see your price. If the pin is right, you can still book, and our team will set the price.
+          </p>
         )}
         {error != null && <p role="alert" className="rounded-lg bg-red-100 px-4 py-3 text-sm text-red-900">{errorMessage(error)}</p>}
         <Button type="submit" disabled={busy} size="lg" className="w-full">

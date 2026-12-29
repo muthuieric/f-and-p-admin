@@ -36,7 +36,7 @@ export function ShipmentForm({ open, shipment, drivers, onClose, onSave }: { ope
   const set = <K extends keyof typeof form>(key: K) => (value: (typeof form)[K]) => setForm((f) => ({ ...f, [key]: value }));
 
   // Only new shipments are priced by themselves; changing one keeps its price
-  const quote = useQuote(form.pickup.point, form.destination.point, useDebounced(form.weight, 500));
+  const quote = useQuote(form.pickup, form.destination, useDebounced(form.weight, 500));
   const priceHint = quote?.amount == null ? "M-Pesa will ask for exactly this amount." : shipment ? `Your price list says ${formatMoney(quote.amount)}.` : `Leave empty to use your price list: ${formatMoney(quote.amount)}.`;
 
   const submit = () => {

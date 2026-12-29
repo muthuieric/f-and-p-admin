@@ -63,6 +63,15 @@ export interface Quote {
   /** Null when prices are off, or an address isn't pinned on the map */
   amount: number | null;
   distanceKm: number | null;
+  /** Set when a pin is far from the address that was typed */
+  pin?: { issue: "pickup" | "delivery" | "unknown" | null; km: number | null };
+}
+
+export interface TwoStepStatus {
+  required: boolean;
+  enabled: boolean;
+  verified: boolean;
+  recoveryCodesLeft: number | null;
 }
 
 export interface Report {
@@ -125,6 +134,12 @@ export interface Shipment {
   returnOfId?: string | null;
   returnedBy?: { trackingNumber: string } | null;
   pinnedByReceiver?: boolean;
+  pinIssue?: "pickup" | "delivery" | "unknown" | null;
+  pinIssueKm?: number | null;
+  /** How far the rider was from the pin at delivery, when that was far */
+  deliveredOffKm?: number | null;
+  /** Sent by dispatch after looking at the pin */
+  pinChecked?: true;
   /** Money the rider collects for the shop */
   goodsAmount?: number | null;
   goodsStatus?: "None" | "Pending" | "Paid" | "Failed";

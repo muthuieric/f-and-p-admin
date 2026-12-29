@@ -23,24 +23,24 @@ export const prisma = new PrismaClient({ datasourceUrl: url });
 export const CALLBACK_SECRET = 'callback-secret';
 
 export async function reset() {
-  await prisma.$executeRawUnsafe('TRUNCATE "Payment","AuditLog","IdempotencyKey","Location","Vehicle","Shipment","Driver","Customer","Route","Setting","Payout","Invoice","Claim","ApiKey","SavedAddress" CASCADE');
+  await prisma.$executeRawUnsafe('TRUNCATE "Payment","AuditLog","IdempotencyKey","Location","Vehicle","Shipment","Driver","Customer","Route","Setting","Payout","Invoice","Claim","ApiKey","SavedAddress","TwoStep","TwoStepSession" CASCADE');
 }
 
-/** Tokens look like "admin:user_a", so tests need no Clerk account. */
+/** Tokens look like "admin:user_a", or "admin:user_a:session", so tests need no Clerk account. */
 export function buildApp({ env = {}, ...overrides } = {}) {
   const calls = { stk: [], emails: [], uploads: [], roles: [], pushes: [], sms: [], photos: [] };
   const config = loadConfig({
     NODE_ENV: 'test', DATABASE_URL: url, CLERK_SECRET_KEY: 'test',
     MPESA_CALLBACK_SECRET: CALLBACK_SECRET, MPESA_CALLBACK_URL: 'https://example.test/cb',
-    DELIVERY_OTP_SECRET: 'a-test-secret-of-enough-length', ...env,
+    DELIVERY_OTP_SECRET: 'a-test-secret-of-enough-length', ADMIN_TWO_STEP: 'false', ...env,
   });
   const { app, payments, attachRealtime } = createApp({
     prisma,
     config,
     overrides: {
       authenticateToken: async (token) => {
-        const [role, userId] = String(token ?? '').split(':');
-        return userId ? { role, userId } : null;
+        const [role, userId, sessionId = `sess_${userId}`] = String(token ?? '').split(':');
+        return userId ? { role, userId, sessionId } : null;
       },
       users: {
         get: async (id) => ({ firstName: 'Test', lastName: id, primaryEmailAddressId: 'e', emailAddresses: [{ id: 'e', emailAddress: `${id}@example.test`, verification: { status: 'verified' } }], phoneNumbers: [] }),
@@ -52,7 +52,7 @@ export function buildApp({ env = {}, ...overrides } = {}) {
       sendSms: async (to, message) => { calls.sms.push({ to, message }); },
       sendPush: async (messages) => { calls.pushes.push(...messages); return []; },
       notify: async (...args) => { calls.emails.push(args); },
-      geocoder: { route: async () => ({ distanceM: 1000, durationS: 300, path: [], estimated: false }) },
+      geocoder: { search: async () => [], route: async () => ({ distanceM: 1000, durationS: 300, path: [], estimated: false }) },
       ...overrides,
     },
   });

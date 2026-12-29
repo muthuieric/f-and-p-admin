@@ -36,7 +36,7 @@ export function portalRouter({ prisma, config, requireRole, idempotent, limiters
   });
 
   router.post('/quote', customer, limiters.geocoding, limiters.maps, async (req, res) => {
-    res.json(await pricing.quote(schemas.quoteRequest.parse(req.body)) ?? { amount: null, distanceKm: null });
+    res.json(await pricing.customerQuote(schemas.quoteRequest.parse(req.body)));
   });
 
   router.post('/my-shipments', customer, limiters.payments, limiters.maps, idempotent, async (req, res) => {

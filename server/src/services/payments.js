@@ -17,6 +17,8 @@ export function createPaymentService({ prisma, config, mpesa, realtime, cache })
   const perPhone = new Quota({ limit: 5, windowMs: 10 * 60_000 });
 
   function amountFor(shipment) {
+    // The usual price is for bookings nobody priced, not for ones with a pin in the wrong place
+    if (shipment.amountDue == null && ['pickup', 'delivery'].includes(shipment.pinIssue)) throw conflict('PRICE_NOT_SET', 'The price for this shipment has not been set yet. Dispatch will confirm it shortly.');
     const amount = Number(shipment.amountDue ?? config.DEFAULT_SHIPMENT_AMOUNT ?? (config.MPESA_ENV === 'sandbox' ? 1 : 0));
     if (!amount) throw conflict('PRICE_NOT_SET', 'The price for this shipment has not been set yet. Dispatch will confirm it shortly.');
     return Math.ceil(amount);

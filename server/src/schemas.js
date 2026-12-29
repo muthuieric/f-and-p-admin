@@ -49,6 +49,7 @@ export const adminUpdateShipment = z.object({
   status: z.enum(STATUSES).optional(),
   paymentMethod: paymentMethod.optional(),
   failureReason: optional(300),
+  pinChecked: z.literal(true).optional(),
 });
 export const customerCreateShipment = z.object({
   ...shipmentDetails,
@@ -70,7 +71,7 @@ const receiverLink = { key: z.string().max(40) };
 export const receiverPin = z.object({ ...receiverLink, lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) });
 export const receiverRetry = z.object({ ...receiverLink, when: slotChoice });
 export const receiverRating = z.object({ ...receiverLink, stars: z.number().int().min(1).max(5), comment: optional(500) });
-export const quoteRequest = z.object({ pickupLat: lat, pickupLng: lng, destLat: lat, destLng: lng, weight: optional(40) });
+export const quoteRequest = z.object({ pickupLat: lat, pickupLng: lng, destLat: lat, destLng: lng, weight: optional(40), pickupAddress: optional(400), destination: optional(400) });
 export const bulkAssign = z.object({ shipmentIds: z.array(z.string().max(40)).min(1).max(100), driverId: z.string().min(1).max(40) });
 // When the rider did it, if the phone had no signal at the time
 const occurredAt = z.iso.datetime().transform((v) => new Date(v)).optional().catch(undefined);

@@ -46,6 +46,10 @@ const schema = z.object({
   // Driver app 1.0 marks a job delivered before it sends proof. Newer versions don't.
   ALLOW_OLD_DRIVER_APP: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
 
+  // Admins also enter a code from an authenticator app
+  ADMIN_TWO_STEP: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
+  TWO_STEP_SECRET: z.string().min(16).optional(),
+
   LATE_AFTER_HOURS: z.coerce.number().int().positive().max(1000).default(24),
   LOCATION_RETENTION_DAYS: z.coerce.number().int().min(1).default(90),
   SENTRY_DSN: z.string().url().optional(),
@@ -72,11 +76,14 @@ export function loadConfig(env = process.env) {
       if (!c[k]) missing.push(k);
     }
   }
+  const twoStepSecret = c.TWO_STEP_SECRET ?? c.DELIVERY_OTP_SECRET;
+  if (c.ADMIN_TWO_STEP && !twoStepSecret) missing.push('TWO_STEP_SECRET (a long random string, or ADMIN_TWO_STEP=false on your own computer)');
   if (missing.length) throw new Error(`Missing required environment variables:\n  - ${missing.join('\n  - ')}`);
 
   return Object.freeze({
     ...c,
     production,
+    TWO_STEP_SECRET: twoStepSecret,
     CORS_ORIGINS: c.CORS_ORIGINS ?? ['http://localhost:3000', 'http://127.0.0.1:3000'],
     MPESA_ENFORCE_IP: c.MPESA_ENFORCE_IP ?? c.MPESA_ENV === 'production',
   });

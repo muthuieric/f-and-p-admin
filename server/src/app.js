@@ -2,7 +2,7 @@ import { clerkClient } from '@clerk/express';
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
-import { uploadPhoto, uploadSignature as uploadToImageKit } from './imagekit.js';
+import { signProofLinks, uploadPhoto, uploadSignature as uploadToImageKit } from './imagekit.js';
 import { badRequest } from './lib/errors.js';
 import { TtlCache } from './lib/cache.js';
 import { createClerkAuthenticator, createRequireRole } from './middleware/auth.js';
@@ -23,6 +23,7 @@ import { auditRouter, paymentsRouter } from './routes/records.js';
 import { routesRouter } from './routes/routes.js';
 import { shipmentsRouter } from './routes/shipments.js';
 import { trackRouter } from './routes/track.js';
+import { twoStepRouter } from './routes/twoStep.js';
 import { usersRouter } from './routes/users.js';
 import { vehiclesRouter } from './routes/vehicles.js';
 import { createApiKeyService } from './services/apiKeys.js';
@@ -41,6 +42,7 @@ import { createReceiverService } from './services/receiver.js';
 import { createRiderPayService } from './services/riderPay.js';
 import { createShipmentService } from './services/shipments.js';
 import { createReceiverSms, createSmsSender } from './services/sms.js';
+import { createTwoStepService } from './services/twoStep.js';
 
 // Postgres can't store this character, and would answer with a server error
 const noNulls = (_key, value) => {
@@ -59,9 +61,10 @@ export function createApp({ prisma, config, overrides = {} }) {
   const realtime = createRealtime();
   const authenticateToken = overrides.authenticateToken ?? createClerkAuthenticator(config.CLERK_SECRET_KEY, config.production ? config.CORS_ORIGINS : undefined);
   const users = overrides.users ?? clerkUsers;
+  const twoStep = createTwoStepService({ prisma, config, realtime });
   const base = {
-    prisma, config, cache, realtime, users,
-    requireRole: createRequireRole(authenticateToken),
+    prisma, config, cache, realtime, users, twoStep,
+    requireRole: createRequireRole(authenticateToken, twoStep),
     idempotent: createIdempotency(prisma),
     limiters: createLimiters(config),
     geocoder: overrides.geocoder ?? createGeocoder(config),
@@ -94,6 +97,8 @@ export function createApp({ prisma, config, overrides = {} }) {
   const app = express();
   app.set('trust proxy', config.TRUST_PROXY);
   app.disable('x-powered-by');
+  // Proof files are private: every answer carries links that work for an hour or two
+  app.set('json replacer', signProofLinks);
   app.use(requestContext);
   app.use(helmet({ contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } }, crossOriginResourcePolicy: { policy: 'cross-origin' } }));
   app.use(cors({
@@ -119,6 +124,7 @@ export function createApp({ prisma, config, overrides = {} }) {
   app.use('/api/track', trackRouter(deps));
   app.use('/api/locations', locationsRouter(deps));
   app.use('/api/geo', geoRouter(deps));
+  app.use('/api/two-step', twoStepRouter(deps));
   app.use('/api/users', usersRouter(deps));
   app.use('/api/portal', portalRouter(deps));
   app.use('/api/portal', shopRouter(deps));

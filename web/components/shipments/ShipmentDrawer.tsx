@@ -54,7 +54,7 @@ interface Props {
 export function ShipmentDrawer({ id, preview, drivers, onClose, onEdit, onDelete, onQuickUpdate, onReturn }: Props) {
   const { data, error, mutate } = useApi<Shipment>(id ? `/shipments/${id}` : null);
   // The table row has any optimistic change; the full record has the extra fields
-  const s = data && preview ? { ...data, status: preview.status, driverId: preview.driverId } : data ?? preview;
+  const s = data && preview ? { ...data, status: preview.status, driverId: preview.driverId, pinIssue: preview.pinIssue, pinIssueKm: preview.pinIssueKm, deliveredOffKm: preview.deliveredOffKm } : data ?? preview;
 
   const print = async (shipment: Shipment) => {
     try {
@@ -116,6 +116,13 @@ export function ShipmentDrawer({ id, preview, drivers, onClose, onEdit, onDelete
                     {!s.returnOfId && s.failedFrom !== "Pending" && <Button variant="outline" size="sm" className="mt-2" onClick={() => onReturn(s)}><Undo2 /> Return to sender</Button>}
                   </div>
                 )}
+                {(s.pinIssueKm != null || s.deliveredOffKm != null) && (
+                  <div className="space-y-2 border-t border-amber-300 bg-amber-50 px-5 py-3 text-sm text-amber-950">
+                    {s.pinIssueKm != null && <p>The {s.pinIssue} pin is about {s.pinIssueKm} km from the typed address, so no price was set. Edit the shipment to move the pin or enter a price.</p>}
+                    {s.deliveredOffKm != null && <p>The rider was {s.deliveredOffKm} km from the pin at delivery. The price may be too low, or the rider was not there. Check it with them.</p>}
+                    <Button variant="outline" size="sm" onClick={() => onQuickUpdate(s, { pinChecked: true })}>I have checked it</Button>
+                  </div>
+                )}
                 {s.deliveryCode && (
                   <div className="border-t border-stone-200 px-5 py-3 text-sm text-stone-700">
                     Delivery code <span className="ml-1 font-mono text-base font-bold tracking-widest text-ink">{s.deliveryCode}</span>
@@ -134,7 +141,7 @@ export function ShipmentDrawer({ id, preview, drivers, onClose, onEdit, onDelete
                   <dl>
                     <Row label="Receiver">{s.receiverName}</Row>
                     <Row label="Phone"><PhoneLink phone={s.receiverPhone} /></Row>
-                    <Row label="Address">{s.destination}{s.pinnedByReceiver && <span className="block text-emerald-800">Pinned by the receiver</span>}</Row>
+                    <Row label="Address">{s.destination}{s.pinnedByReceiver && <span className="block text-emerald-800">Pinned by the receiver</span>}{s.pinIssue === "unknown" && <span className="block font-normal text-stone-600">The map doesn&apos;t know one of the addresses, so the pins could not be compared with them</span>}</Row>
                     {s.deliverFrom && <Row label="Agreed time">{formatWindow(s.deliverFrom, s.deliverTo)}</Row>}
                     {(s.retries ?? 0) > 0 && <Row label="Extra attempts">{s.retries}</Row>}
                     {s.rating != null && <Row label="Rating">{s.rating} of 5{s.ratingComment && <span className="block font-normal text-stone-700">{s.ratingComment}</span>}</Row>}

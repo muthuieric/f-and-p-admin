@@ -139,7 +139,7 @@ describe('prices', () => {
     assert.equal((await as(CUSTOMER).post('/api/portal/quote').send(PINS)).body.amount, null);
     assert.equal((await as(ADMIN).put('/api/settings/pricing').send(RULES)).status, 200);
     const quote = (await as(CUSTOMER).post('/api/portal/quote').send({ ...PINS, weight: '7.5kg' })).body;
-    assert.deepEqual(quote, { amount: 520, distanceKm: 9.4 });
+    assert.deepEqual(quote, { amount: 520, distanceKm: 9.4, pin: { issue: null, km: null } });
     const { shipmentId } = (await as(CUSTOMER).post('/api/portal/my-shipments').send({ ...book, quotedAmount: 520 })).body;
     assert.equal(Number((await prisma.shipment.findUnique({ where: { id: shipmentId } })).amountDue), 520);
     // Prices went up while the form was open

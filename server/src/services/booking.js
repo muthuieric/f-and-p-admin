@@ -15,8 +15,9 @@ export function createBookingService({ prisma, config, shipments, pricing }) {
       if (body.goodsAmount && !config.COLLECT_GOODS) throw conflict('GOODS_OFF', 'Collecting money for your goods is not available yet.');
       if (body.paymentMethod === 'Deduct' && !body.goodsAmount) throw badRequest('GOODS_REQUIRED', 'Enter how much the rider should collect, so our price can be taken from it.');
       if (pickupSlot && deliverSlot && deliverSlot.to <= pickupSlot.from) throw badRequest('SLOTS_REVERSED', 'The delivery must be after the pickup.');
-      await pricing.assertQuoted(body, quotedAmount);
-      const price = (await pricing.quote(body))?.amount ?? null;
+      const quote = await pricing.customerQuote(body);
+      pricing.assertQuoted(quote, quotedAmount);
+      const price = quote.amount;
       if (body.paymentMethod === 'Deduct' && price != null && price >= body.goodsAmount) throw badRequest('GOODS_TOO_LOW', `Our price is KES ${price}, which is more than the rider would collect.`);
       if (body.paymentMethod === 'Account') {
         if (!me.accountEnabled) throw conflict('NO_ACCOUNT', 'You do not have a monthly account. Choose another way to pay.');
@@ -29,6 +30,8 @@ export function createBookingService({ prisma, config, shipments, pricing }) {
       return shipments.create(ctx, {
         ...body,
         amountDue: price,
+        pinIssue: quote.pin.issue,
+        pinIssueKm: quote.pin.km,
         customerId: me.id,
         sender: body.sender || me.shopName,
         senderName: body.senderName || me.shopName,

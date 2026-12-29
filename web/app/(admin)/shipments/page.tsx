@@ -29,6 +29,13 @@ const Failure = ({ s }: { s: Shipment }) =>
     </p>
   ) : null;
 
+const PinWarning = ({ s }: { s: Shipment }) =>
+  s.pinIssueKm != null || s.deliveredOffKm != null ? (
+    <p className="mt-1 flex items-start gap-1 text-xs font-medium text-amber-900">
+      <AlertTriangle aria-hidden className="mt-0.5 size-3 shrink-0" /> Check the map pin
+    </p>
+  ) : null;
+
 const columns: Column<Shipment>[] = [
   {
     header: "Tracking",
@@ -39,7 +46,7 @@ const columns: Column<Shipment>[] = [
       </>
     ),
   },
-  { header: "Status", cell: (s) => <><StatusBadge status={s.status} /><Failure s={s} /></> },
+  { header: "Status", cell: (s) => <><StatusBadge status={s.status} /><Failure s={s} /><PinWarning s={s} /></> },
   {
     header: "Route",
     className: "w-2/5 max-w-0",
@@ -57,7 +64,7 @@ const columns: Column<Shipment>[] = [
 export default function ShipmentsPage() {
   const api = useApiClient();
   const url = useUrlParams();
-  const list = useList<Shipment>("/shipments", ["q", "status", "driverId", "range"]);
+  const list = useList<Shipment>("/shipments", ["q", "status", "driverId", "range", "pin"]);
   const { data: drivers = [] } = useApi<DriverOption[]>("/drivers/options");
   const [form, setForm] = useState<{ open: boolean; shipment?: Shipment; key: number }>({ open: false, key: 0 });
   const [deleting, setDeleting] = useState<Shipment | null>(null);
@@ -149,6 +156,7 @@ export default function ShipmentsPage() {
               { name: "status", label: "Status", options: [{ value: "Open", label: "Not finished" }, ...toOptions(SHIPMENT_STATUSES)] },
               { name: "driverId", label: "Driver", options: [{ value: "unassigned", label: "Unassigned" }, ...drivers.map((d) => ({ value: d.id, label: d.name }))] },
               { name: "range", label: "Created", options: [{ value: "today", label: "Today" }, { value: "week", label: "Last 7 days" }, { value: "month", label: "Last month" }] },
+              { name: "pin", label: "Map pins", options: [{ value: "check", label: "To check" }] },
             ]}
           />
         }

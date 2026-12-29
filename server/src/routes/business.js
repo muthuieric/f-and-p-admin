@@ -165,7 +165,7 @@ export function financeRouter({ prisma, requireRole, idempotent, finance }) {
 
 const API_FIELDS = {
   trackingNumber: true, reference: true, status: true, receiverName: true, receiverPhone: true, destination: true, packageType: true, weight: true,
-  paymentMethod: true, paymentStatus: true, amountDue: true, goodsAmount: true, goodsStatus: true, failureReason: true, deliverFrom: true, deliverTo: true,
+  paymentMethod: true, paymentStatus: true, amountDue: true, goodsAmount: true, goodsStatus: true, failureReason: true, deliverFrom: true, deliverTo: true, pinIssue: true, pinIssueKm: true,
   deliveredAt: true, createdAt: true, updatedAt: true,
 };
 
@@ -176,7 +176,7 @@ export function publicApiRouter({ prisma, config, limiters, idempotent, apiKeys,
   const present = (s) => ({ ...s, trackingUrl: config.WEB_URL ? `${config.WEB_URL}/track?number=${s.trackingNumber}` : null });
 
   router.post('/quote', limiters.maps, async (req, res) => {
-    res.json(await pricing.quote(schemas.quoteRequest.parse(req.body)) ?? { amount: null, distanceKm: null });
+    res.json(await pricing.customerQuote(schemas.quoteRequest.parse(req.body)));
   });
   router.post('/shipments', limiters.maps, idempotent, async (req, res) => {
     const { mpesaNumber: _unused, ...body } = schemas.customerCreateShipment.parse(req.body);
