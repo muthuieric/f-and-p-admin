@@ -46,7 +46,7 @@ export function Sidebar() {
             aria-expanded={isOpen}
             aria-controls="admin-nav"
             aria-label={isOpen ? "Close menu" : "Open menu"}
-            className="grid size-11 place-items-center rounded-md focus-visible:outline-white"
+            className="grid size-11 place-items-center rounded-md transition-colors hover:bg-ink-raised focus-visible:outline-white"
           >
             {isOpen ? <X /> : <Menu />}
           </button>
@@ -81,10 +81,10 @@ export function Sidebar() {
           })}
         </nav>
         <div className="space-y-0.5 border-t border-white/10 p-3">
-          <button type="button" onClick={() => setShowKeys(true)} className={cn(item, "hidden hover:bg-ink-raised lg:flex")}>
+          <button type="button" onClick={() => setShowKeys(true)} className={cn(item, "hidden hover:bg-ink-raised hover:text-white lg:flex")}>
             <Keyboard aria-hidden className="size-4.5" /> Shortcuts
           </button>
-          <Link href="/portal" className={cn(item, "hover:bg-ink-raised")}>
+          <Link href="/portal" className={cn(item, "hover:bg-ink-raised hover:text-white")}>
             <Store aria-hidden className="size-4.5" /> Customer portal
           </Link>
           <div className="hidden px-3 py-2 lg:block">

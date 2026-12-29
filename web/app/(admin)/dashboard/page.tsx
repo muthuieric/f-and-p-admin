@@ -89,7 +89,7 @@ export default function DashboardPage() {
               type="button"
               aria-pressed={range === value}
               onClick={() => url.set({ range: value })}
-              className={cn("rounded-lg px-3.5 py-2 text-sm font-semibold", range === value ? "bg-ink text-white" : "text-stone-700 hover:bg-ground")}
+              className={cn("rounded-lg px-3.5 py-2 text-sm font-semibold transition-colors", range === value ? "bg-ink text-white" : "text-stone-700 hover:bg-ground")}
             >
               {label}
             </button>

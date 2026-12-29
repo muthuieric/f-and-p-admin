@@ -49,7 +49,7 @@ export function Navigation() {
 
         <div className="flex items-center gap-2 md:hidden">
           <SignedIn><UserButton /></SignedIn>
-          <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls="site-menu" aria-label={open ? "Close menu" : "Open menu"} className="-mr-2 grid size-11 place-items-center rounded-lg">
+          <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls="site-menu" aria-label={open ? "Close menu" : "Open menu"} className="-mr-2 grid size-11 place-items-center rounded-lg transition-colors hover:bg-ink/10">
             {open ? <X /> : <Menu />}
           </button>
         </div>
@@ -58,7 +58,7 @@ export function Navigation() {
       {open && (
         <nav id="site-menu" aria-label="Main" className="absolute inset-x-0 top-16 space-y-1 border-t border-stone-200 bg-white p-4 shadow-xl md:hidden">
           {LINKS.map(({ href, label }) => (
-            <Link key={href} href={href} onClick={close} aria-current={pathname === href ? "page" : undefined} className="block rounded-lg px-3 py-3 font-semibold aria-[current=page]:bg-ground">
+            <Link key={href} href={href} onClick={close} aria-current={pathname === href ? "page" : undefined} className="block rounded-lg px-3 py-3 font-semibold transition-colors hover:bg-ground/60 aria-[current=page]:bg-ground">
               {label}
             </Link>
           ))}

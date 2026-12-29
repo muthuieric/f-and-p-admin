@@ -70,6 +70,14 @@
   body {
     @apply bg-background text-foreground;
   }
+  /* Tailwind leaves buttons with the arrow cursor. Everything you can click gets the hand. */
+  :where(button, summary, select, [role="button"], label[for], label:has(input), input:is([type="checkbox"], [type="radio"], [type="file"])) {
+    cursor: pointer;
+  }
+  :where(button, select, input, textarea):disabled,
+  label:has(input:disabled) {
+    cursor: not-allowed;
+  }
   /* One visible focus style for everything that doesn't define its own */
   :where(a, button, [role="button"], [tabindex="0"]):focus-visible {
     @apply outline-2 outline-offset-2 outline-ring;

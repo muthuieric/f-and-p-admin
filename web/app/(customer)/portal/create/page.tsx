@@ -141,7 +141,7 @@ export default function CreateShipmentPage() {
         </Section>
         <Section title="Payment">
           {methods.map((m) => (
-            <label key={m.value} className={cn("flex cursor-pointer gap-3 rounded-xl border p-4 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring", method === m.value ? "border-ink bg-brand-soft ring-1 ring-ink" : "border-stone-300")}>
+            <label key={m.value} className={cn("flex cursor-pointer gap-3 rounded-xl border p-4 transition-colors has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring", method === m.value ? "border-ink bg-brand-soft ring-1 ring-ink" : "border-stone-300 hover:border-ink hover:bg-ground/40")}>
               <input type="radio" name="paymentMethod" value={m.value} checked={method === m.value} onChange={() => set("paymentMethod")(m.value)} className="mt-1 size-4 accent-ink" />
               <span><span className="block font-semibold">{m.title}</span><span className="text-sm text-stone-700">{m.note}</span></span>
             </label>

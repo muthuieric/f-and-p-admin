@@ -94,7 +94,7 @@ export default function PublicHomePage() {
             <div className="mt-8 border-t-2 border-ink">
               {FAQ.map(({ q, a }) => (
                 <details key={q} className="group border-b border-stone-300">
-                  <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-5 text-lg font-semibold [&::-webkit-details-marker]:hidden">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-5 text-lg font-semibold transition-colors hover:text-brand-strong [&::-webkit-details-marker]:hidden">
                     {q}
                     <Plus aria-hidden className="size-5 shrink-0 transition-transform group-open:rotate-45" />
                   </summary>

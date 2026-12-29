@@ -161,7 +161,7 @@ export default function ShipmentsPage() {
           />
         }
         card={(s) => (
-          <button type="button" onClick={() => setOpen(s.id)} className="block w-full text-left">
+          <button type="button" onClick={() => setOpen(s.id)} className="-m-2 block w-[calc(100%+1rem)] rounded-lg p-2 text-left transition-colors hover:bg-ground/60 active:bg-ground">
             <span className="flex items-center justify-between gap-2">
               <span className="font-mono font-bold">{s.trackingNumber}</span>
               <StatusBadge status={s.status} />

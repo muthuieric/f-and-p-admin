@@ -86,7 +86,7 @@ export function ReceiverPanel({ number, receiverKey, onChange }: { number: strin
           <form onSubmit={(e) => { e.preventDefault(); void send("rating", { stars, comment }, "Thank you for telling us."); }}>
             <div role="radiogroup" aria-label="Stars" className="mt-3 flex gap-1">
               {[1, 2, 3, 4, 5].map((n) => (
-                <button key={n} type="button" role="radio" aria-checked={stars === n} aria-label={`${n} ${n === 1 ? "star" : "stars"}`} onClick={() => setStars(n)} className="rounded-lg p-1.5">
+                <button key={n} type="button" role="radio" aria-checked={stars === n} aria-label={`${n} ${n === 1 ? "star" : "stars"}`} onClick={() => setStars(n)} className="rounded-lg p-1.5 transition-transform hover:scale-110 active:scale-95">
                   <Star aria-hidden className={cn("size-9", n <= stars ? "fill-brand text-ink" : "text-stone-400")} />
                 </button>
               ))}
