@@ -56,6 +56,7 @@ In Clerk, add `{"metadata": "{{user.public_metadata}}"}` to the session token. T
 - Book a prepaid shipment for a small amount, pay it, and see the receipt appear without reloading. Then cancel a prompt and retry it.
 - Assign the shipment to a driver. On a real phone: accept, scan three times, then deliver with a signature. Repeat with a delivery code.
 - During delivery, open `/track` in a private window and watch the rider move. Turn on flight mode: "Last known position" appears after five minutes. Turn it off: the missed route is sent.
+- On a real phone, turn on flight mode, then scan and deliver a job with a signature. Close and reopen the app: the job is still there, marked "Not sent yet". Turn flight mode off: it is sent, with the time it was signed.
 - Close the driver app, assign that driver a job, and see the alert arrive. Tap it: the job opens. Under Drivers, "Job alerts are off" marks drivers to phone instead.
 - Report a failed delivery, and find it in the dashboard and the audit log.
 

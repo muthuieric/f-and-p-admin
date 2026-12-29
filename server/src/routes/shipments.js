@@ -81,7 +81,7 @@ export function shipmentsRouter({ prisma, config, requireRole, idempotent, limit
 
   // --- Rider actions ---
   router.post('/:id/accept', rider, idempotent, async (req, res) => {
-    res.json(forRider(await shipments.accept(req, await drivers.current(req.actor), req.params.id)));
+    res.json(forRider(await shipments.accept(req, await drivers.current(req.actor), req.params.id, schemas.acceptShipment.parse(req.body ?? {}))));
   });
 
   router.put('/:id/secure', rider, idempotent, async (req, res) => {
@@ -90,13 +90,13 @@ export function shipmentsRouter({ prisma, config, requireRole, idempotent, limit
   });
 
   router.post('/:id/signature', rider, express.json({ limit: '3mb' }), idempotent, async (req, res) => {
-    const { signature } = schemas.signatureUpload.parse(req.body);
+    const { signature, occurredAt } = schemas.signatureUpload.parse(req.body);
     const shipment = await shipments.forRider(req.params.id, await drivers.current(req.actor));
     if (!['In Transit', 'Delivered'].includes(shipment.status) || shipment.podMethod) {
       return res.json(forRider(await shipments.complete(req, shipment, {}))); // rejects, or repeats the earlier result
     }
     const signatureUrl = await uploadSignature(signature, shipment.trackingNumber);
-    res.json(forRider(await shipments.complete(req, shipment, { signatureUrl, podMethod: 'signature' })));
+    res.json(forRider(await shipments.complete(req, shipment, { signatureUrl, podMethod: 'signature' }, occurredAt)));
   });
 
   router.post('/:id/verify-code', rider, limiters.otp, async (req, res) => {

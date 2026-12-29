@@ -19,6 +19,18 @@ export const canRiderMove = (from, to) => RIDER_TRANSITIONS[from]?.includes(to) 
 const ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'; // no 0/O, 1/I/L
 export const newTrackingNumber = () => `FP${Array.from({ length: 8 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('')}`;
 
+const MAX_OFFLINE_MS = 7 * 24 * 3_600_000;
+/**
+ * When a rider's action really happened. Phones without a signal send it later.
+ * The phone's clock can be wrong, so an impossible time is replaced by now.
+ */
+export function happenedAt(shipment, claimed, now = new Date()) {
+  if (!claimed || claimed > now || now - claimed > MAX_OFFLINE_MS) return now;
+  return claimed < (shipment.acceptedAt ?? shipment.createdAt) ? now : claimed;
+}
+/** Audit rows are dated on arrival, so note the real time if it was much earlier. */
+const lateNote = (at) => (Date.now() - at > 60_000 ? { occurredAt: at } : {});
+
 /** Clears what the earlier attempt recorded when dispatch reopens a finished job. */
 const reopened = (before, to) => {
   if (!['Delivered', 'Failed'].includes(before.status) || ['Delivered', 'Failed'].includes(to)) return {};
@@ -52,16 +64,17 @@ export function createShipmentService({ prisma, realtime, cache, alerts, notify 
   }
 
   /** Changes status only if it is still `from`, so two people can't overwrite each other. */
-  async function transition(ctx, shipment, to, extra = {}) {
+  async function transition(ctx, shipment, to, extra = {}, at = new Date()) {
     const updated = await prisma.$transaction(async (tx) => {
       const { count } = await tx.shipment.updateMany({
         where: { id: shipment.id, status: shipment.status },
-        data: { ...extra, status: to, ...(to === 'Delivered' && { deliveredAt: new Date(), failureReason: null }) },
+        data: { ...extra, status: to, ...(to === 'Delivered' && { deliveredAt: at, failureReason: null }) },
       });
       if (!count) throw conflict('STATUS_CHANGED', 'This shipment was just updated by someone else. Refresh and try again.');
       await audit(tx, ctx, 'shipment.status_changed', 'shipment', shipment.id, {
         from: shipment.status,
         to,
+        ...lateNote(at),
         // Reopening clears the proof from the shipment, so this is the only record of it
         ...(shipment.podMethod && extra.podMethod === null && { previousProof: { method: shipment.podMethod, signatureUrl: shipment.signatureUrl, deliveredAt: shipment.deliveredAt } }),
       });
@@ -79,28 +92,30 @@ export function createShipmentService({ prisma, realtime, cache, alerts, notify 
     return shipment;
   }
 
-  async function riderUpdate(ctx, driver, id, { status, failureReason }) {
+  async function riderUpdate(ctx, driver, id, { status, failureReason, occurredAt }) {
     const shipment = await forRider(id, driver);
     if (shipment.status === status) return shipment; // a retry of something already done
     if (!canRiderMove(shipment.status, status)) {
       throw conflict('INVALID_TRANSITION', `A ${shipment.status} shipment can't be marked ${status}.`);
     }
     if (status === 'Failed' && !failureReason) throw badRequest('REASON_REQUIRED', 'Give a reason for the failed delivery.');
+    const at = happenedAt(shipment, occurredAt);
     return transition(ctx, shipment, status, {
       failureReason: status === 'Failed' ? failureReason : null,
-      ...(!shipment.acceptedAt && { acceptedAt: new Date() }),
-    });
+      ...(!shipment.acceptedAt && { acceptedAt: at }),
+    }, at);
   }
 
-  async function accept(ctx, driver, id) {
+  async function accept(ctx, driver, id, { occurredAt } = {}) {
     const shipment = await forRider(id, driver);
     if (shipment.acceptedAt) return shipment;
     if (shipment.status !== 'Pending') throw conflict('INVALID_TRANSITION', 'Only pending jobs can be accepted.');
+    const at = happenedAt(shipment, occurredAt);
     const updated = await prisma.$transaction(async (tx) => {
       // Dispatch may have moved or closed the job since it was read above
-      const { count } = await tx.shipment.updateMany({ where: { id, driverId: driver.id, status: 'Pending', acceptedAt: null }, data: { acceptedAt: new Date() } });
+      const { count } = await tx.shipment.updateMany({ where: { id, driverId: driver.id, status: 'Pending', acceptedAt: null }, data: { acceptedAt: at } });
       if (!count) throw conflict('STATUS_CHANGED', 'This job was just changed. Refresh and try again.');
-      await audit(tx, ctx, 'shipment.accepted', 'shipment', id);
+      await audit(tx, ctx, 'shipment.accepted', 'shipment', id, lateNote(at));
       return tx.shipment.findUnique({ where: { id } });
     });
     changed(updated);
@@ -108,8 +123,8 @@ export function createShipmentService({ prisma, realtime, cache, alerts, notify 
   }
 
   /** Attaches proof of delivery, completing the delivery if it is still open. */
-  async function complete(ctx, shipment, proof) {
-    if (shipment.status === 'In Transit') return transition(ctx, shipment, 'Delivered', proof);
+  async function complete(ctx, shipment, proof, occurredAt) {
+    if (shipment.status === 'In Transit') return transition(ctx, shipment, 'Delivered', proof, happenedAt(shipment, occurredAt));
     // Older app builds mark Delivered first and upload the signature afterwards
     if (shipment.status === 'Delivered' && !shipment.podMethod) {
       const updated = await prisma.$transaction(async (tx) => {

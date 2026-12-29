@@ -4,6 +4,7 @@ import { after, before, beforeEach, describe, it } from 'node:test';
 import { io as connect } from 'socket.io-client';
 import { createGeocoder } from '../src/services/geocoding.js';
 import { deliveryCode } from '../src/services/deliveryOtp.js';
+import { happenedAt } from '../src/services/shipments.js';
 import { thin } from '../src/services/locations.js';
 import { buildApp, migrate, prisma, reset, seedDriver, seedShipment } from './helpers.js';
 
@@ -79,6 +80,39 @@ describe('rider workflow', () => {
     assert.equal((await del()).body.code, 'DRIVER_HAS_ACTIVE_JOBS');
     await prisma.shipment.update({ where: { id: s.id }, data: { status: 'Delivered' } });
     assert.equal((await del()).status, 204);
+  });
+});
+
+describe('work done without a signal', () => {
+  it('records when it happened, not when it arrived', async () => {
+    const { as } = buildApp();
+    const d = await seedDriver();
+    const hoursAgo = (h) => new Date(Date.now() - h * 3_600_000);
+    const s = await seedShipment({ driverId: d.id, createdAt: hoursAgo(9) });
+    const at = (h) => ({ occurredAt: hoursAgo(h).toISOString() });
+    const url = `/api/shipments/${s.id}`;
+    await as(RIDER).post(`${url}/accept`).send(at(5));
+    for (const [status, h] of [['Collected', 4], ['Warehouse', 3], ['In Transit', 2]]) {
+      assert.equal((await as(RIDER).put(`${url}/secure`).send({ status, ...at(h) })).status, 200);
+    }
+    const signed = at(1);
+    const { body } = await as(RIDER).post(`${url}/signature`).send({ signature: PNG, ...signed });
+    assert.equal(body.deliveredAt, signed.occurredAt);
+    assert.ok(Math.abs(Date.parse(body.acceptedAt) - hoursAgo(5)) < 5000);
+    const log = await prisma.auditLog.findFirst({ where: { entityId: s.id, metadata: { path: ['to'], equals: 'Delivered' } } });
+    assert.equal(log.metadata.occurredAt, signed.occurredAt);
+  });
+
+  it('ignores times that cannot be right', async () => {
+    const now = new Date('2026-06-10T12:00:00Z');
+    const s = { createdAt: new Date('2026-06-10T08:00:00Z'), acceptedAt: null };
+    const check = (t) => happenedAt(s, t && new Date(t), now).toISOString();
+    assert.equal(check('2026-06-10T09:00:00Z'), '2026-06-10T09:00:00.000Z');
+    for (const wrong of [undefined, '2026-06-10T12:00:01Z', '2026-06-10T07:00:00Z', '2020-01-01T00:00:00Z']) assert.equal(check(wrong), now.toISOString());
+    const { as } = buildApp();
+    const d = await seedDriver();
+    const row = await seedShipment({ driverId: d.id });
+    assert.equal((await as(RIDER).put(`/api/shipments/${row.id}/secure`).send({ status: 'Collected', occurredAt: 'yesterday' })).status, 200);
   });
 });
 

@@ -39,6 +39,7 @@ export function AuditTrail({ entityId }: { entityId: string }) {
           <p className="font-medium text-ink">{describeAudit(e)}</p>
           <p className="text-xs text-stone-600">
             {formatDateTime(e.createdAt)} · {e.actorRole ?? "system"}
+            {typeof e.metadata?.occurredAt === "string" && ` · done ${formatDateTime(e.metadata.occurredAt)} without a signal`}
           </p>
         </li>
       ))}

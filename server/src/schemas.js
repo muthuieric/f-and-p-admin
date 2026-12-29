@@ -56,9 +56,13 @@ export const customerCreateShipment = z.object({
   paymentMethod: paymentMethod.default('Prepaid'),
   mpesaNumber: optional(20),
 });
-export const riderUpdateShipment = z.object({ status: z.enum(STATUSES), failureReason: optional(300) });
+// When the rider did it, if the phone had no signal at the time
+const occurredAt = z.iso.datetime().transform((v) => new Date(v)).optional().catch(undefined);
+export const riderUpdateShipment = z.object({ status: z.enum(STATUSES), failureReason: optional(300), occurredAt });
+export const acceptShipment = z.object({ occurredAt });
 export const signatureUpload = z.object({
   signature: z.string().max(2_800_000).regex(/^data:image\/png;base64,[A-Za-z0-9+/\r\n]+={0,2}\s*$/, 'Must be a PNG image'),
+  occurredAt,
 });
 export const paymentRequest = z.object({ shipmentId: z.string().min(1).max(40), phoneNumber: z.string().min(1).max(20) });
 
