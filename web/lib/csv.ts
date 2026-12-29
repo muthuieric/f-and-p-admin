@@ -56,7 +56,7 @@ export function readBulk(text: string): { rows: BulkRow[]; missing: string[] } {
 
 /** Puts the spreadsheet's own column title in front of an error, instead of the API's field name. */
 export function rowError(message: string) {
-  const [, field, rest] = /^(\w+): (.*)$/s.exec(message) ?? [];
+  const [, field, rest] = /^(\w+): ([\s\S]*)$/.exec(message) ?? [];
   const column = BULK_COLUMNS.find((c) => c.key === field);
   return column ? `${column.title}: ${rest}` : message;
 }
