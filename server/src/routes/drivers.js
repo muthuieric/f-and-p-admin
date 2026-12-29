@@ -5,7 +5,7 @@ import { conflict, notFound } from '../lib/errors.js';
 import { pageQuery, paginate } from '../lib/pagination.js';
 import * as schemas from '../schemas.js';
 import { audit } from '../services/audit.js';
-import { RIDER_FIELDS } from '../services/shipments.js';
+import { forRiderEyes, RIDER_FIELDS } from '../services/shipments.js';
 
 const ACTIVE = ['Pending', 'Collected', 'Warehouse', 'In Transit'];
 const contains = (fields, q) => (q ? { OR: fields.map((f) => ({ [f]: { contains: q, mode: 'insensitive' } })) } : {});
@@ -21,7 +21,7 @@ export function driversRouter({ prisma, requireRole, idempotent, limiters, drive
   router.get('/', rider, async (req, res) => {
     const driver = await drivers.current(req.actor);
     const tasks = await prisma.shipment.findMany({ where: { driverId: driver.id }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 100, select: RIDER_FIELDS });
-    res.set('X-Driver-ID', driver.id).json(tasks);
+    res.set('X-Driver-ID', driver.id).json(tasks.map(forRiderEyes));
   });
 
   router.get('/tasks', rider, async (req, res) => {
@@ -33,7 +33,7 @@ export function driversRouter({ prisma, requireRole, idempotent, limiters, drive
       where: { driverId: driver.id, ...(status && { status }), ...contains(['trackingNumber', 'destination', 'receiverName'], q) },
       select: RIDER_FIELDS,
     });
-    res.json({ ...result, driverId: driver.id });
+    res.json({ ...result, data: result.data.map(forRiderEyes), driverId: driver.id });
   });
 
   router.post('/initiate-payment', rider, limiters.payments, idempotent, async (req, res) => {

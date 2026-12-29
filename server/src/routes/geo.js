@@ -9,7 +9,7 @@ const pair = z.string().transform((v) => { const [lat, lng] = v.split(','); retu
 /** Proxies map providers, so keys stay on the server and results are cached. */
 export function geoRouter({ requireRole, limiters, geocoder }) {
   const router = Router();
-  router.use(requireRole(), limiters.geocoding);
+  router.use(requireRole(), limiters.geocoding, limiters.maps);
 
   router.get('/search', async (req, res) => {
     const { q } = z.object({ q: z.string().trim().min(3).max(200) }).parse(req.query);

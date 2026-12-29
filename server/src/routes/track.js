@@ -1,11 +1,11 @@
 import { Router } from 'express';
 import { notFound } from '../lib/errors.js';
-import { publicCache } from '../middleware/context.js';
+import { keyMatches } from '../services/receiver.js';
 import * as schemas from '../schemas.js';
 import { TRACKING_NUMBER } from '../realtime.js';
 
 /** Public: anyone with the number can call this, so no names, phones or pickup address. */
-export function trackRouter({ prisma, cache, limiters, geocoder, receiver }) {
+export function trackRouter({ prisma, config, cache, limiters, geocoder, receiver }) {
   const router = Router();
 
   // Only for the person who was texted the link, which carries a key
@@ -23,7 +23,7 @@ export function trackRouter({ prisma, cache, limiters, geocoder, receiver }) {
     res.json(await receiver.rate(req, number(req), schemas.receiverRating.parse(req.body)));
   });
 
-  router.get('/:trackingNumber', limiters.tracking, publicCache(5, 30), async (req, res) => {
+  router.get('/:trackingNumber', limiters.tracking, async (req, res) => {
     const trackingNumber = req.params.trackingNumber.trim().toUpperCase();
     if (!TRACKING_NUMBER.test(trackingNumber)) throw notFound('Shipment with this tracking number');
 
@@ -42,6 +42,7 @@ export function trackRouter({ prisma, cache, limiters, geocoder, receiver }) {
       // An ETA from an old position would be wrong, so only use a recent one
       const fresh = rider && Date.now() - rider.recordedAt.getTime() < 10 * 60_000;
       return {
+        id: s.id,
         trackingNumber: s.trackingNumber,
         status: s.status,
         destination: s.destination,
@@ -59,7 +60,12 @@ export function trackRouter({ prisma, cache, limiters, geocoder, receiver }) {
         route: fresh && destinationPoint && !s.arrivedAt ? await geocoder.route(rider, destinationPoint) : null,
       };
     });
-    res.json(result);
+    const { id, ...full } = result;
+    if (keyMatches(config.DELIVERY_OTP_SECRET, id, req.query.key)) return res.set('Cache-Control', 'private, no-store').json(full);
+    // Tracking numbers are printed on the package. The exact point, and the road
+    // that ends there, would show anybody where the receiver lives.
+    res.set('Cache-Control', 'public, max-age=5, stale-while-revalidate=30')
+      .json({ ...full, destinationPoint: null, route: full.route && { ...full.route, path: [] } });
   });
 
   return router;

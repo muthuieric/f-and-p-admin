@@ -76,12 +76,17 @@ export const bulkAssign = z.object({ shipmentIds: z.array(z.string().max(40)).mi
 const occurredAt = z.iso.datetime().transform((v) => new Date(v)).optional().catch(undefined);
 export const riderUpdateShipment = z.object({ status: z.enum(STATUSES), failureReason: optional(300), occurredAt });
 export const acceptShipment = z.object({ occurredAt });
+/** Checks the file itself: the "image/png" in front of it is only what the sender says. */
+const startsWith = (...bytes) => (dataUrl) => {
+  const start = Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1, dataUrl.indexOf(',') + 17), 'base64');
+  return bytes.every((b, i) => start[i] === b);
+};
 export const signatureUpload = z.object({
-  signature: z.string().max(2_800_000).regex(/^data:image\/png;base64,[A-Za-z0-9+/\r\n]+={0,2}\s*$/, 'Must be a PNG image'),
+  signature: z.string().max(2_800_000).regex(/^data:image\/png;base64,[A-Za-z0-9+/\r\n]+={0,2}\s*$/, 'Must be a PNG image').refine(startsWith(0x89, 0x50, 0x4e, 0x47), 'Must be a PNG image'),
   occurredAt,
 });
 export const photoUpload = z.object({
-  photo: z.string().max(2_800_000).regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/\r\n]+={0,2}\s*$/, 'Must be a JPEG image'),
+  photo: z.string().max(2_800_000).regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/\r\n]+={0,2}\s*$/, 'Must be a JPEG image').refine(startsWith(0xff, 0xd8, 0xff), 'Must be a JPEG image'),
   receivedBy: required(120),
   occurredAt,
 });

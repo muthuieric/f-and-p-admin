@@ -29,7 +29,7 @@ const Outcome = ({ p }: { p: Payment }) => (
     {p.status === "Failed" && p.resultDesc && <p className="mt-1 max-w-56 text-xs text-stone-700">{p.resultDesc}</p>}
     {p.status === "Paid" && !p.mpesaReceipt && <p className="mt-1 max-w-56 text-xs font-medium text-amber-900">M-Pesa confirmed it, but sent no receipt. Find it in your M-Pesa statement.</p>}
     {unanswered(p) && <p className="mt-1 max-w-56 text-xs font-medium text-amber-900">No answer from M-Pesa. Check your M-Pesa statement.</p>}
-    {p.status === "Mismatch" && <p className="mt-1 text-xs font-medium text-red-900">Received {formatMoney(p.amountPaid)}</p>}
+    {p.status === "Mismatch" && <p className="mt-1 max-w-56 text-xs font-medium text-red-900">{p.resultDesc?.startsWith("Paid twice") ? p.resultDesc : `Received ${formatMoney(p.amountPaid)}`}</p>}
   </>
 );
 
@@ -39,7 +39,7 @@ export default function PaymentsPage() {
   useRealtime({ payment_update: () => void list.mutate() });
   return (
     <>
-      <PageHeader title="Payments" description="Every M-Pesa prompt, including retries. Mismatch means the amount received was less than the price. Prompts with no answer are checked with M-Pesa automatically." />
+      <PageHeader title="Payments" description="Every M-Pesa prompt, including retries. Mismatch means the wrong amount was received, or it was paid twice. Prompts with no answer are checked with M-Pesa automatically." />
       <DataTable
         list={list}
         caption="Payments"

@@ -115,6 +115,8 @@ model Shipment {
   returnOf        Shipment? @relation("Return", fields: [returnOfId], references: [id])
   returnedBy      Shipment? @relation("Return")
   pinnedByReceiver Boolean  @default(false)
+  anchorLat       Float?    // Where the receiver's pin is measured from, so small moves can't add up
+  anchorLng       Float?
 
   // --- Money collected for the shop, separate from our own price ---
   goodsAmount     Int?

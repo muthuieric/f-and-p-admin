@@ -4,14 +4,18 @@ import { forbidden, unauthorized } from '../lib/errors.js';
 
 const ROLES = new Set(['admin', 'driver']);
 
-/** Verifies a Clerk session token and returns { userId, role }, or null. */
-export function createClerkAuthenticator(secretKey) {
+/**
+ * Verifies a Clerk session token and returns { userId, role }, or null.
+ * `authorizedParties` refuses browser tokens made for another website. The
+ * driver app's tokens name no website, and still pass.
+ */
+export function createClerkAuthenticator(secretKey, authorizedParties) {
   const roles = new TtlCache({ max: 5000 });
   return async function authenticateToken(token) {
     if (!token) return null;
     let claims;
     try {
-      claims = await verifyToken(token, { secretKey });
+      claims = await verifyToken(token, { secretKey, authorizedParties });
     } catch {
       return null;
     }

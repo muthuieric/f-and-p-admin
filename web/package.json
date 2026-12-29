@@ -63,5 +63,10 @@
   },
   "keywords": [],
   "author": "",
-  "license": "ISC"
+  "license": "ISC",
+  "overrides": {
+    "next": {
+      "postcss": "^8.5.30"
+    }
+  }
 }

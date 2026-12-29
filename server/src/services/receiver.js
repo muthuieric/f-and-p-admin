@@ -49,14 +49,16 @@ export function createReceiverService({ prisma, config, shipments, cache, realti
       const at = { lat, lng };
       if (!inServiceArea(at)) throw badRequest('OUTSIDE_SERVICE_AREA', 'That point is outside our service area.');
       // A link that was passed on must not be able to send the package across town
-      if (s.destLat != null && distanceMeters(at, { lat: s.destLat, lng: s.destLng }) > MAX_MOVE_M) {
+      // Always measured from the first point, or many small moves would add up
+      const anchor = s.anchorLat != null ? { lat: s.anchorLat, lng: s.anchorLng } : s.destLat != null ? { lat: s.destLat, lng: s.destLng } : at;
+      if (distanceMeters(at, anchor) > MAX_MOVE_M) {
         throw conflict('TOO_FAR', 'That is more than 5 km from the delivery address. Ask the sender to change the address.');
       }
       const price = s.amountDue == null ? (await pricing.quote({ ...s, destLat: lat, destLng: lng }))?.amount : undefined;
       const updated = await prisma.$transaction(async (tx) => {
         const { count } = await tx.shipment.updateMany({
           where: { id: s.id, status: s.status },
-          data: { destLat: lat, destLng: lng, pinnedByReceiver: true, arrivedAt: null, ...(price != null && { amountDue: price }) },
+          data: { destLat: lat, destLng: lng, pinnedByReceiver: true, anchorLat: anchor.lat, anchorLng: anchor.lng, arrivedAt: null, ...(price != null && { amountDue: price }) },
         });
         if (!count) throw conflict('STATUS_CHANGED', 'This delivery was just updated. Try again.');
         await audit(tx, ctxOf(req), 'shipment.pinned', 'shipment', s.id);

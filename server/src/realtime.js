@@ -12,6 +12,17 @@ export const locationPoint = z.object({
   recordedAt: z.coerce.date().optional(),
 });
 
+// Generous, because Kenyan mobile networks put many phones behind one address
+const MAX_PER_ADDRESS = 40;
+const MAX_PER_USER = 15;
+
+/** The visitor's address, trusting only as many proxies as Express does. */
+export function socketAddress(socket, trustProxy) {
+  const forwarded = String(socket.handshake.headers['x-forwarded-for'] ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  const chain = [...forwarded, socket.handshake.address];
+  return chain[Math.max(0, chain.length - 1 - trustProxy)];
+}
+
 const ADMIN = 'admin';
 const user = (id) => `user:${id}`;
 const driver = (id) => `driver:${id}`;
@@ -44,6 +55,7 @@ export function createRealtime() {
     attach(httpServer, { config, authenticateToken, locations, drivers }) {
       io = new Server(httpServer, { cors: { origin: config.CORS_ORIGINS }, maxHttpBufferSize: 100_000 });
 
+      const open = new Map();
       // Anonymous visitors may connect (public tracking) but only join shipment rooms.
       // A token that is present but invalid is refused, so the client reconnects with a new one.
       io.use(async (socket, next) => {
@@ -51,6 +63,12 @@ export function createRealtime() {
           const token = socket.handshake.auth?.token;
           const actor = await authenticateToken(token);
           if (token && !actor) return next(new Error('UNAUTHENTICATED'));
+          const key = actor ? `user:${actor.userId}` : `ip:${socketAddress(socket, config.TRUST_PROXY)}`;
+          const count = open.get(key) ?? 0;
+          if (count >= (actor ? MAX_PER_USER : MAX_PER_ADDRESS)) return next(new Error('TOO_MANY_CONNECTIONS'));
+          open.set(key, count + 1);
+          // `conn` closes even if the client leaves before it has fully connected
+          socket.conn.once('close', () => (open.get(key) > 1 ? open.set(key, open.get(key) - 1) : open.delete(key)));
           socket.data.actor = actor;
           next();
         } catch {

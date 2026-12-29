@@ -20,7 +20,7 @@ export async function purgeLocations(prisma, days) {
  * Google's terms allow its coordinates to be kept for 30 days at most.
  */
 export const forgetPoints = (prisma, days = 30) =>
-  prisma.$executeRaw`UPDATE "Shipment" SET "pickupLat" = NULL, "pickupLng" = NULL, "destLat" = NULL, "destLng" = NULL
+  prisma.$executeRaw`UPDATE "Shipment" SET "pickupLat" = NULL, "pickupLng" = NULL, "destLat" = NULL, "destLng" = NULL, "anchorLat" = NULL, "anchorLng" = NULL
     WHERE "status" IN ('Delivered', 'Failed') AND "updatedAt" < ${utc(new Date(Date.now() - days * 86_400_000))} AND ("destLat" IS NOT NULL OR "pickupLat" IS NOT NULL)`;
 
 /** The same limit for saved addresses, which otherwise keep their point. The text stays. */

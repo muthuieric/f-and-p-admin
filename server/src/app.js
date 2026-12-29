@@ -3,6 +3,7 @@ import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
 import { uploadPhoto, uploadSignature as uploadToImageKit } from './imagekit.js';
+import { badRequest } from './lib/errors.js';
 import { TtlCache } from './lib/cache.js';
 import { createClerkAuthenticator, createRequireRole } from './middleware/auth.js';
 import { cacheHeaders, requestContext } from './middleware/context.js';
@@ -41,6 +42,12 @@ import { createRiderPayService } from './services/riderPay.js';
 import { createShipmentService } from './services/shipments.js';
 import { createReceiverSms, createSmsSender } from './services/sms.js';
 
+// Postgres can't store this character, and would answer with a server error
+const noNulls = (_key, value) => {
+  if (typeof value === 'string' && value.includes('\0')) throw new SyntaxError('null character');
+  return value;
+};
+
 const clerkUsers = {
   get: (id) => clerkClient.users.getUser(id),
   setRole: (id, role) => clerkClient.users.updateUserMetadata(id, { publicMetadata: { role } }),
@@ -50,13 +57,13 @@ const clerkUsers = {
 export function createApp({ prisma, config, overrides = {} }) {
   const cache = new TtlCache();
   const realtime = createRealtime();
-  const authenticateToken = overrides.authenticateToken ?? createClerkAuthenticator(config.CLERK_SECRET_KEY);
+  const authenticateToken = overrides.authenticateToken ?? createClerkAuthenticator(config.CLERK_SECRET_KEY, config.production ? config.CORS_ORIGINS : undefined);
   const users = overrides.users ?? clerkUsers;
   const base = {
     prisma, config, cache, realtime, users,
     requireRole: createRequireRole(authenticateToken),
     idempotent: createIdempotency(prisma),
-    limiters: createLimiters(),
+    limiters: createLimiters(config),
     geocoder: overrides.geocoder ?? createGeocoder(config),
     mpesa: overrides.mpesa ?? createMpesaClient(config),
     uploadSignature: overrides.uploadSignature ?? uploadToImageKit,
@@ -99,7 +106,8 @@ export function createApp({ prisma, config, overrides = {} }) {
   app.use(base.limiters.global);
 
   // Signatures and photos are parsed by their own route, with a larger limit, after the sign-in check
-  const json = express.json({ limit: '100kb' });
+  const json = express.json({ limit: '100kb', reviver: noNulls });
+  app.use((req, _res, next) => next(/%00/i.test(req.originalUrl) ? badRequest('INVALID_CHARACTER', 'The address contains a character that is not allowed.') : undefined));
   app.use((req, res, next) => (/^\/api\/shipments\/[^/]+\/(signature|photo)\/?$/i.test(req.path) ? next() : json(req, res, next)));
   app.use(cacheHeaders);
 

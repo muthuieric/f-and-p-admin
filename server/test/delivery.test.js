@@ -32,8 +32,8 @@ describe('rider workflow', () => {
     assert.equal(calls.emails.length, 1);
   });
 
-  it('still supports older app builds that mark Delivered before the signature', async () => {
-    const { as, calls } = buildApp();
+  it('still supports older app builds that mark Delivered before the signature, if allowed', async () => {
+    const { as, calls } = buildApp({ env: { ALLOW_OLD_DRIVER_APP: 'true' } });
     const d = await seedDriver();
     const s = await seedShipment({ driverId: d.id, status: 'In Transit', senderEmail: 'shop@example.test' });
     await as(RIDER).put(`/api/shipments/${s.id}/secure`).send({ status: 'Delivered' });

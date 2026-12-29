@@ -175,10 +175,10 @@ export function publicApiRouter({ prisma, config, limiters, idempotent, apiKeys,
   router.use(limiters.apiKey, apiKeys.authenticate, limiters.api);
   const present = (s) => ({ ...s, trackingUrl: config.WEB_URL ? `${config.WEB_URL}/track?number=${s.trackingNumber}` : null });
 
-  router.post('/quote', async (req, res) => {
+  router.post('/quote', limiters.maps, async (req, res) => {
     res.json(await pricing.quote(schemas.quoteRequest.parse(req.body)) ?? { amount: null, distanceKm: null });
   });
-  router.post('/shipments', idempotent, async (req, res) => {
+  router.post('/shipments', limiters.maps, idempotent, async (req, res) => {
     const { mpesaNumber: _unused, ...body } = schemas.customerCreateShipment.parse(req.body);
     const { trackingNumber } = await booking.book(req, req.customer, body);
     res.status(201).json(present(await prisma.shipment.findUnique({ where: { trackingNumber }, select: API_FIELDS })));

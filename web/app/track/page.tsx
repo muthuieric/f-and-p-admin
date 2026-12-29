@@ -51,7 +51,8 @@ function headline(s: Tracking, live: boolean) {
 }
 
 function Result({ number, receiverKey }: { number: string; receiverKey: string }) {
-  const path = `/track/${encodeURIComponent(number)}`;
+  // The key shows the exact point; without it, only the rider and the arrival time are shown
+  const path = `/track/${encodeURIComponent(number)}${receiverKey ? `?key=${encodeURIComponent(receiverKey)}` : ""}`;
   const { data: s, error, isLoading, mutate } = useApi<Tracking>(path, {
     refreshInterval: (latest) => (latest?.status === "In Transit" ? 20_000 : 0),
   });

@@ -4,7 +4,7 @@ import { badRequest } from '../lib/errors.js';
 import { pageQuery, paginate } from '../lib/pagination.js';
 import * as schemas from '../schemas.js';
 import { codeMatches, deliveryCode } from '../services/deliveryOtp.js';
-import { RIDER_FIELDS, STATUSES } from '../services/shipments.js';
+import { forRiderEyes as forRider, STATUSES } from '../services/shipments.js';
 
 const listQuery = pageQuery.extend({
   q: schemas.search,
@@ -28,13 +28,10 @@ export function rangeStart(range) {
   return new Date(local.getTime() - offset);
 }
 
-const pick = (row, fields) => Object.fromEntries(Object.keys(fields).map((k) => [k, row[k]]));
-
 export function shipmentsRouter({ prisma, config, requireRole, idempotent, limiters, shipments, drivers, dispatch, uploadSignature, uploadPhoto }) {
   const router = Router();
   const admin = requireRole('admin');
   const rider = requireRole('driver');
-  const forRider = (s) => pick(s, RIDER_FIELDS);
 
   const list = async (req, res) => {
     const { q, status, driverId, range, ...page } = listQuery.parse(req.query);

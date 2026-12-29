@@ -35,11 +35,11 @@ export function portalRouter({ prisma, config, requireRole, idempotent, limiters
     });
   });
 
-  router.post('/quote', customer, limiters.geocoding, async (req, res) => {
+  router.post('/quote', customer, limiters.geocoding, limiters.maps, async (req, res) => {
     res.json(await pricing.quote(schemas.quoteRequest.parse(req.body)) ?? { amount: null, distanceKm: null });
   });
 
-  router.post('/my-shipments', customer, limiters.payments, idempotent, async (req, res) => {
+  router.post('/my-shipments', customer, limiters.payments, limiters.maps, idempotent, async (req, res) => {
     const { mpesaNumber, ...body } = schemas.customerCreateShipment.parse(req.body);
     // Check before creating anything, so a typo doesn't leave a stray shipment
     if (body.paymentMethod === 'Prepaid' && !normalizeKenyanPhone(mpesaNumber)) {
@@ -63,7 +63,7 @@ export function portalRouter({ prisma, config, requireRole, idempotent, limiters
   });
 
   // Each row is booked or refused by itself, so one typo doesn't stop the rest
-  router.post('/bulk', customer, limiters.payments, idempotent, async (req, res) => {
+  router.post('/bulk', customer, limiters.payments, limiters.maps, idempotent, async (req, res) => {
     const { shipments: rows } = z.object({ shipments: z.array(z.record(z.string(), z.unknown())).min(1).max(50) }).parse(req.body);
     const me = await customers.ensure(req.actor.userId);
     const results = [];

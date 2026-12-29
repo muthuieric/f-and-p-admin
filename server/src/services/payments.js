@@ -1,6 +1,7 @@
-import { badRequest, conflict } from '../lib/errors.js';
+import { ApiError, badRequest, conflict } from '../lib/errors.js';
 import { logger } from '../lib/logger.js';
 import { normalizeKenyanPhone } from '../lib/phone.js';
+import { Quota } from '../lib/quota.js';
 import { audit } from './audit.js';
 import { parseMpesaDate } from './mpesaService.js';
 
@@ -12,6 +13,9 @@ export const checkDue = (p, now = Date.now()) => now - (p.checkedAt ?? p.created
 const PROMPT_WINDOW_MS = 60_000; // an STK prompt expires on the phone after about a minute
 
 export function createPaymentService({ prisma, config, mpesa, realtime, cache }) {
+  // Prompts pop up on the phone of whoever owns the number, not of whoever asks
+  const perPhone = new Quota({ limit: 5, windowMs: 10 * 60_000 });
+
   function amountFor(shipment) {
     const amount = Number(shipment.amountDue ?? config.DEFAULT_SHIPMENT_AMOUNT ?? (config.MPESA_ENV === 'sandbox' ? 1 : 0));
     if (!amount) throw conflict('PRICE_NOT_SET', 'The price for this shipment has not been set yet. Dispatch will confirm it shortly.');
@@ -48,6 +52,11 @@ export function createPaymentService({ prisma, config, mpesa, realtime, cache })
       });
       if (pending) return { checkoutRequestId: pending.checkoutRequestId, amount: Number(pending.amount), reused: true };
       throw conflict('PAYMENT_IN_PROGRESS', 'A payment prompt was just sent. Wait a minute before trying again.');
+    }
+
+    if (!perPhone.take(phoneNumber)) {
+      await prisma.shipment.update({ where: { id: shipment.id }, data: { paymentPromptAt: null } });
+      throw new ApiError(429, 'RATE_LIMITED', 'This phone has had several prompts already. Wait ten minutes and try again.');
     }
 
     let stk;
@@ -104,15 +113,27 @@ export function createPaymentService({ prisma, config, mpesa, realtime, cache })
     const amountPaid = !paid ? null : confirmed ? Number(payment.amount) : Number(item('Amount'));
     const receipt = paid && !confirmed ? String(item('MpesaReceiptNumber') ?? '') : null;
     const matches = paid && (confirmed || (amountPaid >= Number(payment.amount) && Boolean(receipt)));
-    const status = !paid ? 'Failed' : matches ? 'Paid' : 'Mismatch';
+    let status = !paid ? 'Failed' : matches ? 'Paid' : 'Mismatch';
+    let note = resultDesc;
     const completedAt = paid ? parseMpesaDate(item('TransactionDate')) : new Date();
 
     const applied = await prisma.$transaction(async (tx) => {
+      // Two prompts can both be paid. The second must not replace the first
+      // unseen: it is flagged, so the customer gets their money back.
+      let done = { fee: false, goods: false };
+      if (matches && payment.shipmentId) {
+        const [s] = await tx.$queryRaw`SELECT "paymentStatus", "goodsStatus" FROM "Shipment" WHERE "id" = ${payment.shipmentId} FOR UPDATE`;
+        if (s) done = { fee: payment.purpose !== 'goods' && s.paymentStatus === 'Paid', goods: payment.purpose !== 'fee' && s.goodsStatus === 'Paid' };
+        if (done.fee || done.goods) {
+          status = 'Mismatch';
+          note = 'Paid twice. Refund the customer.';
+        }
+      }
       // The status filter is what makes replays harmless. A success may still
       // replace an earlier failure, so a payment is never lost.
       const claim = await tx.payment.updateMany({
         where: { id: payment.id, status: { in: paid ? ['Pending', 'Failed'] : ['Pending'] } },
-        data: { status, resultCode, resultDesc, mpesaReceipt: receipt, amountPaid: Number.isFinite(amountPaid) ? amountPaid : null, completedAt },
+        data: { status, resultCode, resultDesc: note, mpesaReceipt: receipt, amountPaid: Number.isFinite(amountPaid) ? amountPaid : null, completedAt },
       });
       if (!claim.count) {
         // Confirmed by a query earlier; the callback now brings the receipt
@@ -131,14 +152,14 @@ export function createPaymentService({ prisma, config, mpesa, realtime, cache })
           await tx.shipment.update({
             where: { id: payment.shipmentId },
             data: {
-              ...(payment.purpose !== 'goods' && { paymentStatus: 'Paid', mpesaReceipt: receipt, amountPaid: amountPaid - payment.goodsPart, paidAt: completedAt }),
-              ...(payment.purpose !== 'fee' && { goodsStatus: 'Paid', goodsReceipt: receipt, goodsPaidAt: completedAt }),
+              ...(payment.purpose !== 'goods' && !done.fee && { paymentStatus: 'Paid', mpesaReceipt: receipt, amountPaid: amountPaid - payment.goodsPart, paidAt: completedAt }),
+              ...(payment.purpose !== 'fee' && !done.goods && { goodsStatus: 'Paid', goodsReceipt: receipt, goodsPaidAt: completedAt }),
               mpesaPhoneNumber: String(item('PhoneNumber') ?? payment.phoneNumber),
               paymentPromptAt: null,
             },
           });
           // Our price comes out of the shop's money, so it is paid now too
-          if (payment.purpose !== 'fee') {
+          if (payment.purpose !== 'fee' && !done.goods) {
             await tx.shipment.updateMany({ where: { id: payment.shipmentId, paymentMethod: 'Deduct', amountDue: { not: null } }, data: { paymentStatus: 'Paid', paidAt: completedAt } });
           }
         } else {
@@ -153,6 +174,7 @@ export function createPaymentService({ prisma, config, mpesa, realtime, cache })
       return true;
     });
     if (!applied) return 'duplicate';
+    if (matches) perPhone.giveBack(payment.phoneNumber); // a paid prompt was wanted
 
     cache.invalidate('dashboard:');
     realtime.paymentUpdated(payment, matches

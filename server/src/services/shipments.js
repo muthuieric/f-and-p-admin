@@ -46,7 +46,15 @@ export const RIDER_FIELDS = {
   goodsAmount: true, goodsStatus: true, goodsReceipt: true, returnOfId: true, createdAt: true, updatedAt: true,
 };
 
-export function createShipmentService({ prisma, realtime, cache, alerts, sms, pricing, riderPay, notify = sendDeliveryConfirmation }) {
+const FORGET_MS = 24 * 3_600_000;
+/** What a rider sees. Once a job is over, they no longer need to reach the customer or get past the gate. */
+export function forRiderEyes(s) {
+  const over = ['Delivered', 'Failed'].includes(s.status) && Date.now() - s.updatedAt.getTime() > FORGET_MS;
+  const row = Object.fromEntries(Object.keys(RIDER_FIELDS).map((k) => [k, s[k]]));
+  return over ? { ...row, receiverPhone: null, senderPhone: null, specialInstructions: null, destLat: null, destLng: null, pickupLat: null, pickupLng: null } : row;
+}
+
+export function createShipmentService({ prisma, config, realtime, cache, alerts, sms, pricing, riderPay, notify = sendDeliveryConfirmation }) {
   const changed = (shipment) => {
     cache.invalidate('dashboard:');
     cache.invalidate(`track:${shipment.trackingNumber}`);
@@ -59,11 +67,13 @@ export function createShipmentService({ prisma, realtime, cache, alerts, sms, pr
     if (method === 'Account' && !customerId) throw badRequest('NO_CUSTOMER', 'Only shipments booked by a customer can go on a monthly account.');
   }
 
-  async function create(ctx, input) {
+  /** `check` runs in the same transaction, for rules that parallel bookings could slip past. */
+  async function create(ctx, input, check) {
     assertMethod(input.paymentMethod, input);
     // A price typed by dispatch always wins
     const data = input.amountDue == null ? { ...input, amountDue: (await pricing.quote(input))?.amount ?? null } : input;
     const shipment = await prisma.$transaction(async (tx) => {
+      await check?.(tx);
       const row = await tx.shipment.create({ data: { ...data, trackingNumber: newTrackingNumber() } });
       await audit(tx, ctx, 'shipment.created', 'shipment', row.id, { status: row.status });
       return row;
@@ -113,7 +123,10 @@ export function createShipmentService({ prisma, realtime, cache, alerts, sms, pr
     if (!canRiderMove(shipment.status, status)) {
       throw conflict('INVALID_TRANSITION', `A ${shipment.status} shipment can't be marked ${status}.`);
     }
-    if (status === 'Delivered') assertCollected(shipment);
+    if (status === 'Delivered') {
+      if (!config.ALLOW_OLD_DRIVER_APP) throw conflict('PROOF_REQUIRED', 'Capture a signature, code or photo to finish this delivery. If you see this after scanning, update the app.');
+      assertCollected(shipment);
+    }
     if (status === 'Failed' && !failureReason) throw badRequest('REASON_REQUIRED', 'Give a reason for the failed delivery.');
     const at = happenedAt(shipment, occurredAt);
     return transition(ctx, shipment, status, {
@@ -171,6 +184,7 @@ export function createShipmentService({ prisma, realtime, cache, alerts, sms, pr
     if (data.driverId !== undefined && data.driverId !== before.driverId) data.acceptedAt = null;
     if (data.destination !== undefined && data.destination !== before.destination) {
       data.arrivedAt = null;
+      Object.assign(data, { pinnedByReceiver: false, anchorLat: null, anchorLng: null });
       data.destLat ??= null;
       data.destLng ??= null;
     }

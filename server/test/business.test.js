@@ -175,7 +175,7 @@ describe('money collected for shops', () => {
   it('collects both amounts in one prompt, and only then allows the handover', async () => {
     const { prompt, confirm, sign, calls, s, as } = await setup();
     assert.equal((await sign()).body.code, 'GOODS_NOT_PAID');
-    assert.equal((await as(RIDER).put(`/api/shipments/${s.id}/secure`).send({ status: 'Delivered' })).body.code, 'GOODS_NOT_PAID');
+    assert.equal((await as(RIDER).put(`/api/shipments/${s.id}/secure`).send({ status: 'Delivered' })).body.code, 'PROOF_REQUIRED');
     assert.equal(calls.uploads.length, 0);
     const { checkoutRequestId, amount } = (await prompt()).body;
     assert.equal(amount, 2300);

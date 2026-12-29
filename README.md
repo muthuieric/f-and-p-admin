@@ -96,6 +96,14 @@ M-Pesa's confirmation sometimes never arrives. The API then asks M-Pesa itself, 
 - *No answer*: look in the statement before asking the customer to pay again.
 - *Mismatch*: the amount received was less than the price.
 
+## Security
+
+- `server/test/security.test.js` holds the attacks that were tried on this system. Add a test there when you fix a new one.
+- **Driver app 1.0** marked jobs delivered before sending proof, so a rider could skip the proof. The API now refuses that. If riders still use 1.0, set `ALLOW_OLD_DRIVER_APP=true` until all of them have updated, then remove it.
+- Without the receiver's private link, tracking doesn't show the exact delivery point.
+- Browser sign-ins are accepted only from the addresses in `CORS_ORIGINS`.
+- Report a leaked secret as an incident: replace it at the provider first, then in the settings.
+
 ## Known limits
 
 - Rate limits, short-lived caches and live events are held in memory, so run **one** API instance. To run more, move them to Redis (`server/src/lib/cache.js`, `server/src/middleware/rateLimit.js`, and the Socket.IO Redis adapter in `server/src/realtime.js`).

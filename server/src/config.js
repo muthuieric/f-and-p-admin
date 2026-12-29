@@ -41,6 +41,11 @@ const schema = z.object({
 
   GOOGLE_MAPS_API_KEY: z.string().optional(),
 
+  // Map searches and prices one customer may ask for in a day. Each one can cost money.
+  MAP_LOOKUPS_PER_DAY: z.coerce.number().int().positive().default(500),
+  // Driver app 1.0 marks a job delivered before it sends proof. Newer versions don't.
+  ALLOW_OLD_DRIVER_APP: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+
   LATE_AFTER_HOURS: z.coerce.number().int().positive().max(1000).default(24),
   LOCATION_RETENTION_DAYS: z.coerce.number().int().min(1).default(90),
   SENTRY_DSN: z.string().url().optional(),

@@ -1,4 +1,5 @@
 import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
+import { Quota } from '../lib/quota.js';
 import { ApiError } from '../lib/errors.js';
 
 const limiter = (options) =>
@@ -11,8 +12,20 @@ const limiter = (options) =>
 
 const byActor = (req) => req.actor?.userId ?? ipKeyGenerator(req.ip);
 
+/** Map providers charge per lookup, so one free account must not be able to run up the bill. */
+function dailyMaps(limit) {
+  const quota = new Quota({ limit, windowMs: 86_400_000 });
+  const pinned = (b) => b?.pickupLat != null && b?.destLat != null;
+  return (req, _res, next) => {
+    const n = Array.isArray(req.body?.shipments) ? req.body.shipments.slice(0, 50).filter(pinned).length : req.method === 'GET' || pinned(req.body) ? 1 : 0;
+    if (!n || req.actor.role === 'admin' || quota.take(req.actor.userId, n)) return next();
+    next(new ApiError(429, 'RATE_LIMITED', 'You have looked up a lot of addresses today. Try again tomorrow, or contact us.'));
+  };
+}
+
 /** Fresh limiters per app instance, so tests don't affect each other. */
-export const createLimiters = () => ({
+export const createLimiters = (config) => ({
+  maps: dailyMaps(config.MAP_LOOKUPS_PER_DAY),
   // Generous: a whole dispatch office can share one IP address
   global: limiter({ windowMs: 60_000, limit: 600, skip: (req) => req.path === '/api/mpesa/callback' }),
   tracking: limiter({ windowMs: 60_000, limit: 60 }),
@@ -21,6 +34,7 @@ export const createLimiters = () => ({
   apiKey: limiter({ windowMs: 60_000, limit: 300 }),
   api: limiter({ windowMs: 60_000, limit: 120, keyGenerator: byActor }),
   payments: limiter({ windowMs: 60_000, limit: 10, keyGenerator: byActor }),
-  // Per shipment, not per rider: a 6-digit code must not be guessable
-  otp: limiter({ windowMs: 15 * 60_000, limit: 5, skipSuccessfulRequests: true, keyGenerator: (req) => req.params.id }),
+  // Per rider and shipment: a 6-digit code must not be guessable, and other
+  // riders must not be able to use up the attempts
+  otp: limiter({ windowMs: 15 * 60_000, limit: 5, skipSuccessfulRequests: true, keyGenerator: (req) => `${req.actor.userId}:${req.params.id}` }),
 });
