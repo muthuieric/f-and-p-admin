@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bulkTemplate, parseCsv, readBulk, toShillings } from "@/lib/csv";
+import { bulkTemplate, parseCsv, readBulk, rowError, toShillings } from "@/lib/csv";
 import { formatWindow, openSlots } from "@/lib/slots";
 
 describe("spreadsheet upload", () => {
@@ -17,6 +17,10 @@ describe("spreadsheet upload", () => {
     const { rows, missing } = readBulk("delivery ADDRESS,Receiver Phone\nKaren,712345678");
     expect(rows).toEqual([{ destination: "Karen", receiverPhone: "0712345678" }]);
     expect(missing).toEqual(["Receiver name"]);
+  });
+  it("names the column in an error", () => {
+    expect(rowError("receiverName: This field is required")).toBe("Receiver name: This field is required");
+    expect(rowError("You do not have a monthly account.")).toBe("You do not have a monthly account.");
   });
   it("reads amounts, and leaves nonsense for the API to explain", () => {
     expect([toShillings("KES 2,500"), toShillings(""), toShillings("lots")]).toEqual([2500, null, "lots"]);

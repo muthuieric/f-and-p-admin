@@ -54,6 +54,13 @@ export function readBulk(text: string): { rows: BulkRow[]; missing: string[] } {
   return { rows, missing };
 }
 
+/** Puts the spreadsheet's own column title in front of an error, instead of the API's field name. */
+export function rowError(message: string) {
+  const [, field, rest] = /^(\w+): (.*)$/s.exec(message) ?? [];
+  const column = BULK_COLUMNS.find((c) => c.key === field);
+  return column ? `${column.title}: ${rest}` : message;
+}
+
 /** "2,000" or "KES 2000" as a number; anything else as it was, so the API can explain it. */
 export const toShillings = (v?: string) => {
   if (!v) return null;

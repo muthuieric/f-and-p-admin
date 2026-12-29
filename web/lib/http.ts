@@ -51,11 +51,13 @@ export interface RequestOptions {
   getToken?: () => Promise<string | null>;
   /** Reuse one key when retrying the same user action, so it only happens once. */
   idempotencyKey?: string;
+  /** Skip the browser's copy, after something was changed */
+  fresh?: boolean;
   /** Return the file itself instead of reading it as JSON */
   blob?: boolean;
 }
 
-export async function request<T>(path: string, { method = "GET", body, getToken, idempotencyKey, blob }: RequestOptions = {}): Promise<T> {
+export async function request<T>(path: string, { method = "GET", body, getToken, idempotencyKey, blob, fresh }: RequestOptions = {}): Promise<T> {
   const url = `${API_URL}${path.startsWith("/") ? path : `/${path}`}`;
   for (let attempt = 0; ; attempt++) {
     const token = await getToken?.();
@@ -64,7 +66,7 @@ export async function request<T>(path: string, { method = "GET", body, getToken,
     if (body !== undefined) headers["Content-Type"] = "application/json";
     if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
     try {
-      return await once<T>(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }, blob);
+      return await once<T>(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), ...(fresh && { cache: "reload" as const }) }, blob);
     } catch (error) {
       // Only reads are retried automatically: repeating a write could do it twice
       const canRetry = method === "GET" && error instanceof ApiError && RETRYABLE.has(error.status);

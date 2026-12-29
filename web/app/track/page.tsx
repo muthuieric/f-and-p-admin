@@ -13,6 +13,7 @@ import { useUrlParams } from "@/hooks/use-list";
 import { useNow } from "@/hooks/use-now";
 import { useApi } from "@/lib/api";
 import { formatAgo, formatDateTime, formatDistance, formatDuration } from "@/lib/format";
+import { request } from "@/lib/http";
 import { useRealtime } from "@/lib/realtime";
 import { formatWindow } from "@/lib/slots";
 import { cn } from "@/lib/utils";
@@ -88,7 +89,7 @@ function Result({ number, receiverKey }: { number: string; receiverKey: string }
   const planned = !["Delivered", "Failed"].includes(s.status) ? formatWindow(s.deliverFrom, s.deliverTo) : null;
   return (
     <>
-    {receiverKey && <ReceiverPanel number={s.trackingNumber} receiverKey={receiverKey} onChange={() => void mutate()} />}
+    {receiverKey && <ReceiverPanel number={s.trackingNumber} receiverKey={receiverKey} onChange={() => void mutate(request<Tracking>(path, { fresh: true }), { revalidate: false }).catch(() => undefined)} />}
     <article className={cn("grid overflow-hidden rounded-3xl bg-white", showMap && "lg:grid-cols-[25rem_1fr]")}>
       <div className="flex flex-col p-6 sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-3">

@@ -7,7 +7,7 @@ import { SelectField, TextField } from "@/components/common/form";
 import { AddressInput, type Address } from "@/components/map/AddressInput";
 import { Button } from "@/components/ui/button";
 import { useApi, useApiClient } from "@/lib/api";
-import { BULK_COLUMNS, bulkTemplate, readBulk, toShillings, type BulkRow } from "@/lib/csv";
+import { BULK_COLUMNS, bulkTemplate, readBulk, rowError, toShillings, type BulkRow } from "@/lib/csv";
 import { errorMessage } from "@/lib/http";
 import { paymentMethods } from "@/lib/payment-methods";
 import { cn } from "@/lib/utils";
@@ -57,7 +57,7 @@ export default function BulkPage() {
         const batch = todo.slice(i, i + BATCH);
         const shipments = batch.map((n) => {
           const { goodsAmount, declaredValue, ...r } = rows[n];
-          return { ...r, goodsAmount: toShillings(goodsAmount), declaredValue: toShillings(declaredValue), senderPhone, pickupAddress: pickup.text, pickupLat: pickup.point?.lat, pickupLng: pickup.point?.lng, paymentMethod: method };
+          return { ...r, receiverName: r.receiverName ?? "", destination: r.destination ?? "", goodsAmount: toShillings(goodsAmount), declaredValue: toShillings(declaredValue), senderPhone, pickupAddress: pickup.text, pickupLat: pickup.point?.lat, pickupLng: pickup.point?.lng, paymentMethod: method };
         });
         const body = JSON.stringify(shipments);
         if (!keys.current.has(body)) keys.current.set(body, crypto.randomUUID());
@@ -107,7 +107,7 @@ export default function BulkPage() {
                   return (
                     <tr key={i}>
                       <td className="px-4 py-3 tabular-nums">{i + 2}</td>
-                      <td className={cn("px-4 py-3 font-medium", result && "error" in result ? "text-red-900" : "text-ink")}>{!result ? "Not booked yet" : "error" in result ? result.error : <span className="font-mono">{result.trackingNumber}</span>}</td>
+                      <td className={cn("px-4 py-3 font-medium", result && "error" in result ? "text-red-900" : "text-ink")}>{!result ? "Not booked yet" : "error" in result ? rowError(result.error) : <span className="font-mono">{result.trackingNumber}</span>}</td>
                       <td className="px-4 py-3">{r.receiverName}</td><td className="px-4 py-3">{r.receiverPhone}</td><td className="px-4 py-3">{r.destination}</td><td className="px-4 py-3">{r.goodsAmount}</td><td className="px-4 py-3">{r.reference}</td>
                     </tr>
                   );
