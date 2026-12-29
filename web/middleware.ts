@@ -4,12 +4,15 @@ import { NextResponse } from "next/server";
 const isPublicRoute = createRouteMatcher(["/", "/sign-in(.*)", "/sign-up(.*)", "/track(.*)", "/privacy-policy", "/terms-of-service", "/cookie-policy"]);
 const isAdminRoute = createRouteMatcher([
   "/dashboard(.*)", "/shipments(.*)", "/drivers(.*)", "/vehicles(.*)", "/routes(.*)",
-  "/payments(.*)", "/audit(.*)", "/user-management(.*)", "/live-map(.*)",
+  "/payments(.*)", "/audit(.*)", "/user-management(.*)", "/live-map(.*)", "/reports(.*)", "/pricing(.*)",
 ]);
 const isCustomerRoute = createRouteMatcher(["/portal(.*)", "/payment(.*)"]);
 
 const api = new URL(process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api");
 const socket = `${api.protocol === "https:" ? "wss" : "ws"}://${api.host}`;
+
+// Error alerts, if they are set up
+const sentry = process.env.NEXT_PUBLIC_SENTRY_DSN ? [new URL(process.env.NEXT_PUBLIC_SENTRY_DSN).origin] : [];
 
 export default clerkMiddleware(
   async (auth, req) => {
@@ -29,7 +32,7 @@ export default clerkMiddleware(
     // Clerk adds the hosts it needs; these are ours
     contentSecurityPolicy: {
       directives: {
-        "connect-src": [api.origin, socket],
+        "connect-src": [api.origin, socket, ...sentry],
         "img-src": ["data:", "blob:", "https://tile.openstreetmap.org", "https://api.mapbox.com", "https://ik.imagekit.io"],
         "object-src": ["'none'"],
         "base-uri": ["'self'"],

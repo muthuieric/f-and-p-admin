@@ -40,6 +40,44 @@ export interface DriverOption {
   status: DriverStatus;
 }
 
+export interface SuggestedDriver {
+  id: string;
+  name: string;
+  openJobs: number;
+  /** Seen in the last 30 minutes */
+  recent: boolean;
+  distanceKm: number | null;
+}
+
+export interface PricingRules {
+  enabled: boolean;
+  base: number;
+  includedKm: number;
+  perKm: number;
+  includedKg: number;
+  perKg: number;
+  minimum: number;
+  roundTo: number;
+}
+export interface Quote {
+  /** Null when prices are off, or an address isn't pinned on the map */
+  amount: number | null;
+  distanceKm: number | null;
+}
+
+export interface Report {
+  booked: number;
+  delivered: number;
+  failed: number;
+  late: number;
+  lateHours: number;
+  collected: number;
+  payments: number;
+  paymentsToCheck: number;
+  riders: { id: string | null; name: string | null; delivered: number; failed: number; late: number; averageMinutes: number | null }[];
+  reasons: { reason: string; count: number }[];
+}
+
 export interface Vehicle {
   id: string;
   licensePlate: string;
@@ -85,8 +123,11 @@ export interface Shipment {
   acceptedAt?: string | null;
   arrivedAt?: string | null;
   deliveredAt?: string | null;
-  podMethod?: "signature" | "otp" | null;
+  podMethod?: "signature" | "otp" | "photo" | null;
   signatureUrl?: string | null;
+  photoUrl?: string | null;
+  /** Who took the package, when it was left with somebody */
+  receivedBy?: string | null;
   /** Shown to the customer and dispatch while in transit; never sent to riders */
   deliveryCode?: string | null;
   createdAt: string;

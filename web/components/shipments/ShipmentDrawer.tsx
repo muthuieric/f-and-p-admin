@@ -1,13 +1,14 @@
 "use client";
 
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { FileSignature, Pencil, Phone, Printer, Trash2, X } from "lucide-react";
+import { Camera, FileSignature, Pencil, Phone, Printer, Trash2, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { AuditTrail } from "@/components/common/AuditTrail";
 import { SelectField } from "@/components/common/form";
 import { toOptions } from "@/components/common/FilterBar";
 import { ErrorState, Skeleton, StatusBadge } from "@/components/common/states";
+import { SuggestedDrivers } from "@/components/shipments/SuggestedDrivers";
 import { Button } from "@/components/ui/button";
 import { useApi } from "@/lib/api";
 import { formatDateTime, formatMoney } from "@/lib/format";
@@ -105,6 +106,7 @@ export function ShipmentDrawer({ id, preview, drivers, onClose, onEdit, onDelete
                     onChange={(v) => onQuickUpdate(s, { driverId: v === "unassigned" ? null : v })}
                   />
                 </div>
+                {!s.driverId && s.status !== "Delivered" && s.status !== "Failed" && <SuggestedDrivers shipmentId={s.id} onChoose={(driverId) => onQuickUpdate(s, { driverId })} />}
                 {s.status === "Failed" && (
                   <p className="border-t border-red-300 bg-red-50 px-5 py-3 text-sm font-medium text-red-950">Delivery failed: {s.failureReason ?? "no reason given"}</p>
                 )}
@@ -128,11 +130,16 @@ export function ShipmentDrawer({ id, preview, drivers, onClose, onEdit, onDelete
                     <Row label="Address">{s.destination}</Row>
                     {s.arrivedAt && <Row label="Rider arrived">{formatDateTime(s.arrivedAt)}</Row>}
                     {s.deliveredAt && <Row label="Delivered">{formatDateTime(s.deliveredAt)}</Row>}
+                    {s.receivedBy && <Row label="Left with">{s.receivedBy}</Row>}
                     {s.podMethod && (
                       <Row label="Proof">
                         {s.signatureUrl ? (
                           <a href={s.signatureUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-brand-strong underline underline-offset-2">
                             <FileSignature aria-hidden className="size-3.5" /> View signature
+                          </a>
+                        ) : s.photoUrl ? (
+                          <a href={s.photoUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-brand-strong underline underline-offset-2">
+                            <Camera aria-hidden className="size-3.5" /> View photo
                           </a>
                         ) : (
                           "Delivery code confirmed"

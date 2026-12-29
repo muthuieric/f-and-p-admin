@@ -46,7 +46,14 @@ Every variable is described in [`server/.env.example`](server/.env.example) and 
 | `DEFAULT_SHIPMENT_AMOUNT` | API | Price used when dispatch hasn't set one |
 | `DELIVERY_OTP_SECRET` | API | Turns on delivery codes |
 | `TRUST_PROXY` | API | Number of proxies in front of the API. If it is wrong, rate limits and the M-Pesa address check are wrong too |
+| `AT_USERNAME`, `AT_API_KEY`, `AT_SENDER_ID` | API | Texts the receiver through Africa's Talking when the rider sets off, and when a package is left with somebody. Each text costs money |
+| `WEB_URL` | API | The web app's address, for the tracking link in texts |
+| `LATE_AFTER_HOURS` | API | When reports count a delivery as late. Default 24 |
+| `LOCATION_RETENTION_DAYS` | API | Older rider positions are deleted for good, starting six hours after the API starts. Default 90 |
+| `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN` | API, web | Error alerts. Names, phone numbers and emails are removed |
 | `MAPBOX_TOKEN`, `NEXT_PUBLIC_MAPBOX_TOKEN` | API, web | Needed before real traffic. The free map services are for light use |
+
+Prices are set in the web console, under Prices, and are off until you turn them on.
 
 In Clerk, add `{"metadata": "{{user.public_metadata}}"}` to the session token. The web app needs it to recognise admins.
 
@@ -58,10 +65,21 @@ In Clerk, add `{"metadata": "{{user.public_metadata}}"}` to the session token. T
 - During delivery, open `/track` in a private window and watch the rider move. Turn on flight mode: "Last known position" appears after five minutes. Turn it off: the missed route is sent.
 - On a real phone, turn on flight mode, then scan and deliver a job with a signature. Close and reopen the app: the job is still there, marked "Not sent yet". Turn flight mode off: it is sent, with the time it was signed.
 - Close the driver app, assign that driver a job, and see the alert arrive. Tap it: the job opens. Under Drivers, "Job alerts are off" marks drivers to phone instead.
+- Set prices, then book from the portal with both addresses pinned: the price shown is the price M-Pesa asks for.
+- With SMS set up, scan a shipment to start delivery and check the text on the receiver's phone.
+- Hand a package over with a photo. Open the shipment, and check the photo and the name.
 - Report a failed delivery, and find it in the dashboard and the audit log.
+
+## Payments that need a person
+
+M-Pesa's confirmation sometimes never arrives. The API then asks M-Pesa itself, ten times over about 17 hours. **Payments → Needs checking** lists what is left:
+
+- *Paid, but no receipt*: M-Pesa confirmed the payment when asked. That answer has no receipt number, so find it in your M-Pesa statement.
+- *No answer*: look in the statement before asking the customer to pay again.
+- *Mismatch*: the amount received was less than the price.
 
 ## Known limits
 
 - Rate limits, short-lived caches and live events are held in memory, so run **one** API instance. To run more, move them to Redis (`server/src/lib/cache.js`, `server/src/middleware/rateLimit.js`, and the Socket.IO Redis adapter in `server/src/realtime.js`).
 - M-Pesa doesn't sign its callbacks. They are checked with a secret in the URL and Safaricom's address list.
-- The driver app shares location only while it is open.
+- The driver app shares location while it is open, and with the phone locked only during an accepted job.

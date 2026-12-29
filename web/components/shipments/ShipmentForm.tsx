@@ -3,8 +3,10 @@
 import { useState } from "react";
 import { Field, FormDialog, SelectField, TextField, fieldError } from "@/components/common/form";
 import { toOptions } from "@/components/common/FilterBar";
-import { AddressInput, type Address } from "@/components/map/AddressInput";
+import { AddressInput, useDebounced, type Address } from "@/components/map/AddressInput";
 import { Textarea } from "@/components/ui/textarea";
+import { useQuote } from "@/hooks/use-quote";
+import { formatMoney } from "@/lib/format";
 import { SHIPMENT_STATUSES } from "@/lib/status";
 import type { DriverOption, Shipment } from "@/types";
 
@@ -31,6 +33,10 @@ const toForm = (s?: Shipment) => ({
 export function ShipmentForm({ open, shipment, drivers, onClose, onSave }: { open: boolean; shipment?: Shipment; drivers: DriverOption[]; onClose: () => void; onSave: (body: Record<string, unknown>) => Promise<void> }) {
   const [form, setForm] = useState(() => toForm(shipment));
   const set = <K extends keyof typeof form>(key: K) => (value: (typeof form)[K]) => setForm((f) => ({ ...f, [key]: value }));
+
+  // Only new shipments are priced by themselves; changing one keeps its price
+  const quote = useQuote(form.pickup.point, form.destination.point, useDebounced(form.weight, 500));
+  const priceHint = quote?.amount == null ? "M-Pesa will ask for exactly this amount." : shipment ? `Your price list says ${formatMoney(quote.amount)}.` : `Leave empty to use your price list: ${formatMoney(quote.amount)}.`;
 
   const submit = () => {
     const { pickup, destination, driverId, amountDue, ...rest } = form;
@@ -87,7 +93,7 @@ export function ShipmentForm({ open, shipment, drivers, onClose, onSave }: { ope
             <SelectField label="Type" value={form.packageType} onChange={set("packageType")} options={toOptions(PACKAGE_TYPES.includes(form.packageType) ? PACKAGE_TYPES : [...PACKAGE_TYPES, form.packageType])} />
             <TextField label="Weight" placeholder="5 kg" maxLength={40} value={form.weight} onChange={set("weight")} />
             <SelectField label="Payment" value={form.paymentMethod} onChange={(v) => set("paymentMethod")(v as "Prepaid" | "COD")} options={[{ value: "Prepaid", label: "Prepaid (M-Pesa)" }, { value: "COD", label: "Pay on delivery" }]} />
-            <TextField label="Price (KES)" type="number" inputMode="numeric" min={1} max={250000} step={1} hint="M-Pesa will ask for exactly this amount." value={form.amountDue} onChange={set("amountDue")} error={fieldError(error, "amountDue")} />
+            <TextField label="Price (KES)" type="number" inputMode="numeric" min={1} max={250000} step={1} hint={priceHint} value={form.amountDue} onChange={set("amountDue")} error={fieldError(error, "amountDue")} />
             <Field label="Instructions for the rider" className="sm:col-span-2">
               {(field) => <Textarea {...field} maxLength={1000} value={form.specialInstructions} onChange={(e) => set("specialInstructions")(e.target.value)} />}
             </Field>

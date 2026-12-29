@@ -20,10 +20,15 @@ const Tracking = ({ p }: { p: Payment }) =>
     <span className="font-mono">{p.trackingNumber} (deleted)</span>
   );
 
+/** Pending for over an hour: M-Pesa has been asked several times by now. */
+const unanswered = (p: Payment) => p.status === "Pending" && Date.parse(p.createdAt) < Date.now() - 3_600_000;
+
 const Outcome = ({ p }: { p: Payment }) => (
   <>
     <StatusBadge status={p.status} />
     {p.status === "Failed" && p.resultDesc && <p className="mt-1 max-w-56 text-xs text-stone-700">{p.resultDesc}</p>}
+    {p.status === "Paid" && !p.mpesaReceipt && <p className="mt-1 max-w-56 text-xs font-medium text-amber-900">M-Pesa confirmed it, but sent no receipt. Find it in your M-Pesa statement.</p>}
+    {unanswered(p) && <p className="mt-1 max-w-56 text-xs font-medium text-amber-900">No answer from M-Pesa. Check your M-Pesa statement.</p>}
     {p.status === "Mismatch" && <p className="mt-1 text-xs font-medium text-red-900">Received {formatMoney(p.amountPaid)}</p>}
   </>
 );
@@ -34,12 +39,12 @@ export default function PaymentsPage() {
   useRealtime({ payment_update: () => void list.mutate() });
   return (
     <>
-      <PageHeader title="Payments" description="Every M-Pesa prompt, including retries. Mismatch means the amount received was less than the price." />
+      <PageHeader title="Payments" description="Every M-Pesa prompt, including retries. Mismatch means the amount received was less than the price. Prompts with no answer are checked with M-Pesa automatically." />
       <DataTable
         list={list}
         caption="Payments"
         empty={{ icon: CreditCard, title: "No payments yet", hint: "They appear here when a customer or rider starts an M-Pesa payment." }}
-        filters={<FilterBar list={list} searchLabel="Search tracking number, receipt or phone" filters={[{ name: "status", label: "Status", options: toOptions(["Pending", "Paid", "Failed", "Mismatch"]) }]} />}
+        filters={<FilterBar list={list} searchLabel="Search tracking number, receipt or phone" filters={[{ name: "status", label: "Status", options: [{ value: "Check", label: "Needs checking" }, ...toOptions(["Pending", "Paid", "Failed", "Mismatch"])] }]} />}
         columns={[
           { header: "Shipment", cell: (p) => <Tracking p={p} /> },
           { header: "Status", cell: (p) => <Outcome p={p} /> },

@@ -8,6 +8,7 @@ import { ConfirmDialog } from "@/components/common/form";
 import { DataTable, type Column } from "@/components/common/DataTable";
 import { FilterBar, focusSearch, toOptions } from "@/components/common/FilterBar";
 import { Kbd, PageHeader, StatusBadge } from "@/components/common/states";
+import { AssignBar } from "@/components/shipments/AssignBar";
 import { ShipmentDrawer } from "@/components/shipments/ShipmentDrawer";
 import { ShipmentForm } from "@/components/shipments/ShipmentForm";
 import { Button } from "@/components/ui/button";
@@ -60,6 +61,10 @@ export default function ShipmentsPage() {
   const { data: drivers = [] } = useApi<DriverOption[]>("/drivers/options");
   const [form, setForm] = useState<{ open: boolean; shipment?: Shipment; key: number }>({ open: false, key: 0 });
   const [deleting, setDeleting] = useState<Shipment | null>(null);
+
+  const [ticked, setTicked] = useState<string[]>([]);
+  // Only rows on screen count, so nothing is assigned out of sight
+  const selected = ticked.filter((id) => list.rows?.some((s) => s.id === id));
 
   const openId = url.get("open") || null;
   const setOpen = (id: string | null) => url.set({ open: id });
@@ -123,6 +128,7 @@ export default function ShipmentsPage() {
         caption="Shipments"
         columns={columns}
         onOpen={(s) => setOpen(s.id)}
+        selection={{ ids: selected, onChange: setTicked, label: (s) => s.trackingNumber, canSelect: (s) => s.status !== "Delivered" && s.status !== "Failed" }}
         empty={{ icon: Package, title: "No shipments yet", hint: "Create one here, or wait for a customer to book from the portal.", action: newButton }}
         filters={
           <FilterBar
@@ -150,6 +156,7 @@ export default function ShipmentsPage() {
           </button>
         )}
       />
+      <AssignBar ids={selected} drivers={drivers} onClear={() => setTicked([])} onDone={() => { setTicked([]); void list.mutate(); }} />
       <ShipmentDrawer
         id={openId}
         preview={list.rows?.find((s) => s.id === openId)}

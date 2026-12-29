@@ -7,11 +7,13 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Field, SelectField, TextField, fieldError } from "@/components/common/form";
-import { AddressInput, type Address } from "@/components/map/AddressInput";
+import { AddressInput, useDebounced, type Address } from "@/components/map/AddressInput";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { useQuote } from "@/hooks/use-quote";
 import { useApiClient } from "@/lib/api";
-import { errorMessage } from "@/lib/http";
+import { formatMoney } from "@/lib/format";
+import { ApiError, errorMessage } from "@/lib/http";
 import { cn } from "@/lib/utils";
 
 interface CreateResponse {
@@ -46,6 +48,7 @@ export default function CreateShipmentPage() {
     packageType: "Parcel", weight: "", specialInstructions: "", paymentMethod: "Prepaid" as "Prepaid" | "COD", mpesaNumber: "",
   });
   const set = <K extends keyof typeof form>(key: K) => (value: (typeof form)[K]) => setForm((f) => ({ ...f, [key]: value }));
+  const quote = useQuote(form.pickup.point, form.destination.point, useDebounced(form.weight, 500));
   // One key per version of the form: resending the same booking can't create two
   const attempt = useRef({ body: "", key: "" });
   const sender = senderName ?? user?.fullName ?? ""; // Clerk loads after the first render
@@ -57,6 +60,7 @@ export default function CreateShipmentPage() {
     const { pickup, destination, ...rest } = form;
     const body = {
       ...rest,
+      quotedAmount: quote?.amount ?? null,
       senderName: sender,
       sender: user?.firstName ?? undefined,
       pickupAddress: pickup.text, pickupLat: pickup.point?.lat, pickupLng: pickup.point?.lng,
@@ -71,6 +75,7 @@ export default function CreateShipmentPage() {
       router.push(form.paymentMethod === "Prepaid" ? `/payment?shipment=${res.shipmentId}${res.checkoutRequestId ? "&waiting=1" : ""}` : "/portal");
     } catch (err) {
       setError(err);
+      if (err instanceof ApiError && err.code === "PRICE_CHANGED") void quote?.refresh();
       setBusy(false);
     }
   };
@@ -108,6 +113,12 @@ export default function CreateShipmentPage() {
             <TextField label="M-Pesa number" type="tel" required maxLength={20} className="sm:col-span-2" placeholder="0712 345 678" hint="Enter your PIN on this phone when the prompt appears." value={form.mpesaNumber} onChange={set("mpesaNumber")} />
           )}
         </Section>
+        {quote?.amount != null && (
+          <div aria-live="polite" className="flex items-baseline justify-between rounded-2xl bg-ink p-5 text-white">
+            <span><span className="block font-semibold">Price</span><span className="text-sm text-stone-300">{quote.distanceKm} km by road</span></span>
+            <span className="font-display text-5xl tabular-nums">{formatMoney(quote.amount)}</span>
+          </div>
+        )}
         {error != null && <p role="alert" className="rounded-lg bg-red-100 px-4 py-3 text-sm text-red-900">{errorMessage(error)}</p>}
         <Button type="submit" disabled={busy} size="lg" className="w-full">
           {busy && <Loader2 aria-hidden className="animate-spin" />}

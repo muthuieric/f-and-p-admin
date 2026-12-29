@@ -23,7 +23,7 @@ export const backoffDelay = (attempt: number, random = Math.random()) => 400 * 2
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function once<T>(url: string, init: RequestInit): Promise<T> {
+async function once<T>(url: string, init: RequestInit, blob = false): Promise<T> {
   let res: Response;
   try {
     res = await fetch(url, { ...init, signal: init.signal ?? AbortSignal.timeout(TIMEOUT_MS) });
@@ -31,6 +31,7 @@ async function once<T>(url: string, init: RequestInit): Promise<T> {
     throw new ApiError("Can't reach the server. Check your connection and try again.", 0, "NETWORK");
   }
   if (res.status === 204) return undefined as T;
+  if (blob && res.ok) return (await res.blob()) as T;
   const body = await res.json().catch(() => null);
   if (!res.ok) {
     throw new ApiError(
@@ -50,9 +51,11 @@ export interface RequestOptions {
   getToken?: () => Promise<string | null>;
   /** Reuse one key when retrying the same user action, so it only happens once. */
   idempotencyKey?: string;
+  /** Return the file itself instead of reading it as JSON */
+  blob?: boolean;
 }
 
-export async function request<T>(path: string, { method = "GET", body, getToken, idempotencyKey }: RequestOptions = {}): Promise<T> {
+export async function request<T>(path: string, { method = "GET", body, getToken, idempotencyKey, blob }: RequestOptions = {}): Promise<T> {
   const url = `${API_URL}${path.startsWith("/") ? path : `/${path}`}`;
   for (let attempt = 0; ; attempt++) {
     const token = await getToken?.();
@@ -61,7 +64,7 @@ export async function request<T>(path: string, { method = "GET", body, getToken,
     if (body !== undefined) headers["Content-Type"] = "application/json";
     if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
     try {
-      return await once<T>(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+      return await once<T>(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }, blob);
     } catch (error) {
       // Only reads are retried automatically: repeating a write could do it twice
       const canRetry = method === "GET" && error instanceof ApiError && RETRYABLE.has(error.status);

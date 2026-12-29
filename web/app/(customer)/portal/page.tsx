@@ -25,9 +25,9 @@ function Actions({ s }: { s: Shipment }) {
       <Button asChild size="sm" variant="outline">
         <Link href={`/track?number=${s.trackingNumber}`}><MapPin /> Track</Link>
       </Button>
-      {s.signatureUrl && (
+      {(s.signatureUrl ?? s.photoUrl) && (
         <Button asChild size="sm" variant="outline">
-          <a href={s.signatureUrl} target="_blank" rel="noopener noreferrer"><FileSignature /> Proof</a>
+          <a href={(s.signatureUrl ?? s.photoUrl)!} target="_blank" rel="noopener noreferrer"><FileSignature /> Proof</a>
         </Button>
       )}
     </div>

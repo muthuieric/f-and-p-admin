@@ -7,7 +7,7 @@ import { onErrorLogged, redactText } from './logger.js';
  */
 export function startErrorAlerts(config) {
   if (!config.SENTRY_DSN) return;
-  Sentry.init({ dsn: config.SENTRY_DSN, environment: config.NODE_ENV, defaultIntegrations: false, sendDefaultPii: false });
+  Sentry.init({ dsn: config.SENTRY_DSN, environment: config.NODE_ENV, defaultIntegrations: false });
   onErrorLogged((message, { error, correlationId }) => {
     const report = new Error(redactText(error?.message ?? message));
     report.name = error?.name ?? 'Error';

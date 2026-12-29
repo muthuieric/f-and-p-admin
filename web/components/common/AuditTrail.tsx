@@ -18,6 +18,7 @@ const LABELS: Record<string, string> = {
   "payment.mismatch": "Paid amount does not match",
   "payment.unmatched_callback": "Payment with no matching shipment",
   "user.role_changed": "Role changed",
+  "pricing.updated": "Prices changed",
 };
 
 export function describeAudit({ action, metadata: m }: Pick<AuditEntry, "action" | "metadata">) {
