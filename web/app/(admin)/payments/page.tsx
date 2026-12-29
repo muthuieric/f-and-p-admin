@@ -13,7 +13,7 @@ import type { Payment } from "@/types";
 
 const Tracking = ({ p }: { p: Payment }) =>
   p.shipmentId ? (
-    <Link href={`/shipments?open=${p.shipmentId}`} className="font-mono font-bold text-blue-800 underline underline-offset-2">
+    <Link href={`/shipments?open=${p.shipmentId}`} className="font-mono font-bold text-brand-strong underline underline-offset-2">
       {p.trackingNumber}
     </Link>
   ) : (
@@ -23,7 +23,7 @@ const Tracking = ({ p }: { p: Payment }) =>
 const Outcome = ({ p }: { p: Payment }) => (
   <>
     <StatusBadge status={p.status} />
-    {p.status === "Failed" && p.resultDesc && <p className="mt-1 max-w-56 text-xs text-slate-700">{p.resultDesc}</p>}
+    {p.status === "Failed" && p.resultDesc && <p className="mt-1 max-w-56 text-xs text-stone-700">{p.resultDesc}</p>}
     {p.status === "Mismatch" && <p className="mt-1 text-xs font-medium text-red-900">Received {formatMoney(p.amountPaid)}</p>}
   </>
 );
@@ -52,7 +52,7 @@ export default function PaymentsPage() {
           <div className="space-y-1.5 text-sm">
             <p className="flex justify-between"><Tracking p={p} /> <span className="font-semibold">{formatMoney(p.amount)}</span></p>
             <Outcome p={p} />
-            <p className="text-slate-700">{formatDateTime(p.createdAt)}{p.mpesaReceipt && ` · ${p.mpesaReceipt}`}</p>
+            <p className="text-stone-700">{formatDateTime(p.createdAt)}{p.mpesaReceipt && ` · ${p.mpesaReceipt}`}</p>
           </div>
         )}
       />

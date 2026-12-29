@@ -19,7 +19,7 @@ export function Field({ label, hint, error, className, children }: { label: stri
       <Label htmlFor={id}>{label}</Label>
       {children({ id, "aria-describedby": note ? `${id}-note` : undefined, "aria-invalid": error ? true : undefined })}
       {note && (
-        <p id={`${id}-note`} className={cn("text-xs", error ? "font-medium text-red-800" : "text-slate-600")}>
+        <p id={`${id}-note`} className={cn("text-xs", error ? "font-medium text-red-800" : "text-stone-600")}>
           {note}
         </p>
       )}
@@ -110,7 +110,7 @@ export function FormDialog({ open, onClose, title, description, submitLabel, onS
           </DialogHeader>
           {children(error)}
           {error != null && (
-            <p role="alert" className="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-900">
+            <p role="alert" className="rounded-lg bg-red-100 px-3 py-2 text-sm text-red-900">
               {errorMessage(error)}
             </p>
           )}

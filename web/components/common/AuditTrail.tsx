@@ -31,13 +31,13 @@ export function AuditTrail({ entityId }: { entityId: string }) {
   const { data, error } = useApi<Page<AuditEntry>>(`/audit?entityId=${encodeURIComponent(entityId)}&limit=50`);
   if (error && !data) return <p className="text-sm text-red-800">{error.message}</p>;
   if (!data) return <Skeleton className="h-24 w-full" />;
-  if (!data.data.length) return <p className="text-sm text-slate-600">No activity recorded yet. Changes made from now on appear here.</p>;
+  if (!data.data.length) return <p className="text-sm text-stone-600">No activity recorded yet. Changes made from now on appear here.</p>;
   return (
-    <ol className="space-y-3 border-l-2 border-slate-200 pl-4">
+    <ol className="space-y-3 border-l-2 border-stone-200 pl-4">
       {data.data.map((e) => (
-        <li key={e.id} className="relative text-sm before:absolute before:-left-[21px] before:top-1.5 before:size-2 before:rounded-full before:bg-slate-500">
-          <p className="font-medium text-slate-900">{describeAudit(e)}</p>
-          <p className="text-xs text-slate-600">
+        <li key={e.id} className="relative text-sm before:absolute before:-left-[21px] before:top-1.5 before:size-2 before:rounded-full before:bg-stone-500">
+          <p className="font-medium text-ink">{describeAudit(e)}</p>
+          <p className="text-xs text-stone-600">
             {formatDateTime(e.createdAt)} · {e.actorRole ?? "system"}
           </p>
         </li>

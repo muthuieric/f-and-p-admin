@@ -27,8 +27,8 @@ const METHODS = [
 ] as const;
 
 const Section = ({ title, children }: { title: string; children: ReactNode }) => (
-  <fieldset className="grid gap-4 rounded-lg border border-slate-300 bg-white p-5 sm:grid-cols-2">
-    <legend className="float-left mb-1 w-full text-base font-semibold sm:col-span-2">{title}</legend>
+  <fieldset className="grid gap-4 rounded-2xl bg-white p-5 sm:grid-cols-2">
+    <legend className="float-left mb-1 w-full text-lg font-bold sm:col-span-2">{title}</legend>
     {children}
   </fieldset>
 );
@@ -77,8 +77,8 @@ export default function CreateShipmentPage() {
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-6">
-      <Link href="/portal" className="inline-flex items-center gap-1 text-sm font-medium text-blue-800 hover:underline"><ArrowLeft aria-hidden className="size-4" /> My shipments</Link>
-      <h1 className="mb-5 mt-3 text-2xl font-bold tracking-tight">Book a shipment</h1>
+      <Link href="/portal" className="inline-flex items-center gap-1 text-sm font-medium text-brand-strong hover:underline"><ArrowLeft aria-hidden className="size-4" /> My shipments</Link>
+      <h1 className="font-display mb-6 mt-3 text-5xl">Book a shipment</h1>
       <form onSubmit={submit} className="space-y-4">
         <Section title="Pickup">
           <TextField label="Sender name" required maxLength={120} value={sender} onChange={setSenderName} />
@@ -99,17 +99,17 @@ export default function CreateShipmentPage() {
         </Section>
         <Section title="Payment">
           {METHODS.map((m) => (
-            <label key={m.value} className={cn("flex cursor-pointer gap-3 rounded-md border p-4 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring", form.paymentMethod === m.value ? "border-blue-700 bg-blue-50 ring-1 ring-blue-700" : "border-slate-300")}>
-              <input type="radio" name="paymentMethod" value={m.value} checked={form.paymentMethod === m.value} onChange={() => set("paymentMethod")(m.value)} className="mt-1 size-4 accent-blue-700" />
-              <span><span className="block font-semibold">{m.title}</span><span className="text-sm text-slate-700">{m.note}</span></span>
+            <label key={m.value} className={cn("flex cursor-pointer gap-3 rounded-xl border p-4 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring", form.paymentMethod === m.value ? "border-ink bg-brand-soft ring-1 ring-ink" : "border-stone-300")}>
+              <input type="radio" name="paymentMethod" value={m.value} checked={form.paymentMethod === m.value} onChange={() => set("paymentMethod")(m.value)} className="mt-1 size-4 accent-ink" />
+              <span><span className="block font-semibold">{m.title}</span><span className="text-sm text-stone-700">{m.note}</span></span>
             </label>
           ))}
           {form.paymentMethod === "Prepaid" && (
             <TextField label="M-Pesa number" type="tel" required maxLength={20} className="sm:col-span-2" placeholder="0712 345 678" hint="Enter your PIN on this phone when the prompt appears." value={form.mpesaNumber} onChange={set("mpesaNumber")} />
           )}
         </Section>
-        {error != null && <p role="alert" className="rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900">{errorMessage(error)}</p>}
-        <Button type="submit" disabled={busy} className="h-12 w-full text-base">
+        {error != null && <p role="alert" className="rounded-lg bg-red-100 px-4 py-3 text-sm text-red-900">{errorMessage(error)}</p>}
+        <Button type="submit" disabled={busy} size="lg" className="w-full">
           {busy && <Loader2 aria-hidden className="animate-spin" />}
           {busy ? "Booking…" : form.paymentMethod === "Prepaid" ? "Book and pay" : "Book shipment"}
         </Button>

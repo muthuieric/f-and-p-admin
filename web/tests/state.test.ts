@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { axisTop } from "@/components/dashboard/DailyChart";
 import { clusterMarkers } from "@/components/map/cluster";
 import { applyLocation, isStale } from "@/components/map/fleet";
 import type { MapMarker } from "@/components/map/types";
@@ -65,4 +66,19 @@ describe("optimistic rows", () => {
 
 it("builds list URLs from the filters that are set, escaping them", () => {
   expect(buildListPath("/shipments", { q: "a&b", status: "", cursor: "x=", limit: "25" })).toBe("/shipments?q=a%26b&cursor=x%3D&limit=25");
+});
+
+it("groups neighbours that sit either side of a grid line", () => {
+  const stop = (id: string, lng: number): MapMarker => ({ id, kind: "stop", position: { lat: -1.28, lng }, label: id });
+  // About 3 px apart at each step, spread over more than one 48 px cell edge
+  const row = Array.from({ length: 12 }, (_, i) => stop(String(i), 36.8 + i * 0.001));
+  expect(clusterMarkers(row, 12)).toHaveLength(1);
+});
+
+it("keeps chart axis labels whole and above the tallest bar", () => {
+  for (const max of [0, 1, 5, 7, 10, 11, 95, 250, 999]) {
+    const top = axisTop(max);
+    expect(top).toBeGreaterThanOrEqual(max);
+    expect(Number.isInteger(top / 2)).toBe(true);
+  }
 });

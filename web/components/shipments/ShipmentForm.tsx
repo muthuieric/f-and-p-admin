@@ -51,8 +51,8 @@ export function ShipmentForm({ open, shipment, drivers, onClose, onSave }: { ope
   const driverOptions = drivers.map((d) => ({ value: d.id, label: d.status === "Active" ? d.name : `${d.name} (${d.status})` }));
   if (shipment?.driver && !drivers.some((d) => d.id === shipment.driverId)) driverOptions.push({ value: shipment.driver.id, label: `${shipment.driver.name} (Inactive)` });
 
-  const group = "grid gap-4 border-t border-slate-200 pt-4 sm:grid-cols-2";
-  const legend = "mb-1 text-sm font-semibold text-slate-950 sm:col-span-2";
+  const group = "grid gap-4 border-t border-stone-200 pt-4 sm:grid-cols-2";
+  const legend = "mb-1 text-sm font-semibold text-ink sm:col-span-2";
   return (
     <FormDialog
       wide

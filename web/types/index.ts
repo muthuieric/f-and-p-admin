@@ -117,6 +117,13 @@ export interface AuditEntry {
   createdAt: string;
 }
 
+export interface DailyCount {
+  /** Nairobi calendar day, YYYY-MM-DD */
+  date: string;
+  booked: number;
+  delivered: number;
+}
+
 export interface DashboardStats {
   totalShipments: number;
   pendingCount: number;
@@ -128,6 +135,9 @@ export interface DashboardStats {
   totalDrivers: number;
   operationalVehicles: number;
   totalVehicles: number;
+  /** Missing until the API with these fields is deployed */
+  byStatus?: Partial<Record<ShipmentStatus, number>>;
+  daily?: DailyCount[];
   recentShipments: Pick<Shipment, "id" | "trackingNumber" | "destination" | "updatedAt" | "status">[];
 }
 

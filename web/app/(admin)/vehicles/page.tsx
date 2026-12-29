@@ -64,9 +64,9 @@ export default function VehiclesPage() {
         empty={{ icon: Truck, title: "No vehicles yet", hint: "Add your fleet so you can assign it to drivers.", action: add }}
         filters={<FilterBar list={list} searchLabel="Search plate, type or driver" filters={[{ name: "status", label: "Status", options: toOptions(STATUSES) }]} />}
         columns={[
-          { header: "Plate", cell: (v) => <span className="font-mono font-bold text-slate-950">{v.licensePlate}</span> },
+          { header: "Plate", cell: (v) => <span className="font-mono font-bold text-ink">{v.licensePlate}</span> },
           { header: "Type", cell: (v) => v.type },
-          { header: "Driver", cell: (v) => v.driver?.name ?? <span className="text-slate-600">Unassigned</span> },
+          { header: "Driver", cell: (v) => v.driver?.name ?? <span className="text-stone-600">Unassigned</span> },
           { header: "Status", cell: (v) => <StatusBadge status={v.status} /> },
           { header: "Actions", srOnly: true, className: "w-12 text-right", cell: menu },
         ]}
@@ -74,7 +74,7 @@ export default function VehiclesPage() {
           <div className="flex items-start justify-between gap-3 text-sm">
             <div className="space-y-1">
               <p className="flex items-center gap-2"><span className="font-mono text-base font-bold">{v.licensePlate}</span> <StatusBadge status={v.status} /></p>
-              <p className="text-slate-700">{v.type} · {v.driver?.name ?? "Unassigned"}</p>
+              <p className="text-stone-700">{v.type} · {v.driver?.name ?? "Unassigned"}</p>
             </div>
             {menu(v)}
           </div>

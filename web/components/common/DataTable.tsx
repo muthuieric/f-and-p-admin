@@ -45,7 +45,7 @@ export function DataTable<T extends { id: string }>({ list, columns, card, capti
     body = <ErrorState error={error} onRetry={() => void list.mutate()} />;
   } else if (!rows) {
     body = (
-      <div role="status" aria-label={`Loading ${caption}`} className="divide-y divide-slate-200">
+      <div role="status" aria-label={`Loading ${caption}`} className="divide-y divide-stone-200">
         {Array.from({ length: 8 }, (_, i) => (
           <div key={i} className="flex items-center gap-6 px-4 py-4">
             <Skeleton className="h-4 w-28" />
@@ -69,7 +69,7 @@ export function DataTable<T extends { id: string }>({ list, columns, card, capti
   } else {
     body = (
       <div className={cn("transition-opacity", list.isLoading && "opacity-60")} aria-busy={list.isLoading}>
-        <ul className="divide-y divide-slate-200 lg:hidden">
+        <ul className="divide-y divide-stone-200 lg:hidden">
           {rows.map((row) => (
             <li key={row.id} className="p-4">
               {card(row)}
@@ -79,7 +79,7 @@ export function DataTable<T extends { id: string }>({ list, columns, card, capti
         <div className="hidden overflow-x-auto lg:block">
           <table className="w-full text-sm">
             <caption className="sr-only">{caption}</caption>
-            <thead className="border-b border-slate-300 bg-slate-50 text-left text-xs font-semibold text-slate-700">
+            <thead className="border-b border-stone-200 text-left text-xs font-semibold text-stone-700">
               <tr>
                 {columns.map((c) => (
                   <th key={c.header} scope="col" className={cn("whitespace-nowrap px-4 py-2.5", c.className)}>
@@ -88,7 +88,7 @@ export function DataTable<T extends { id: string }>({ list, columns, card, capti
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200">
+            <tbody className="divide-y divide-stone-200">
               {rows.map((row, i) => (
                 <tr
                   key={row.id}
@@ -97,10 +97,10 @@ export function DataTable<T extends { id: string }>({ list, columns, card, capti
                     // Let links, buttons and menus inside the row do their own thing
                     if (!(e.target as HTMLElement).closest("a,button,[role=menuitem]") && !window.getSelection()?.toString()) onOpen?.(row);
                   }}
-                  className={cn("hover:bg-blue-50/60", onOpen && "cursor-pointer", i === active && "bg-blue-50 outline-2 -outline-offset-2 outline-blue-700")}
+                  className={cn("hover:bg-ground/60", onOpen && "cursor-pointer", i === active && "bg-brand-soft outline-2 -outline-offset-2 outline-ink")}
                 >
                   {columns.map((c) => (
-                    <td key={c.header} className={cn("px-4 py-3 align-top", c.className)}>
+                    <td key={c.header} className={cn("px-4 py-3.5 align-top", c.className)}>
                       {c.cell(row)}
                     </td>
                   ))}
@@ -114,7 +114,7 @@ export function DataTable<T extends { id: string }>({ list, columns, card, capti
   }
 
   return (
-    <div className="overflow-hidden rounded-lg border border-slate-300 bg-white">
+    <div className="overflow-hidden rounded-2xl bg-white">
       {filters}
       {rows && error && (
         <p role="status" className="border-b border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-950">
@@ -126,7 +126,7 @@ export function DataTable<T extends { id: string }>({ list, columns, card, capti
       )}
       {body}
       {pageInfo && rows && rows.length > 0 && (
-        <nav aria-label={`${caption} pages`} className="flex items-center justify-between gap-3 border-t border-slate-200 px-4 py-2.5 text-sm text-slate-700">
+        <nav aria-label={`${caption} pages`} className="flex items-center justify-between gap-3 border-t border-stone-200 px-4 py-2.5 text-sm text-stone-700">
           <span className="tabular-nums">
             {rows.length} of {pageInfo.total.toLocaleString("en-KE")}
           </span>

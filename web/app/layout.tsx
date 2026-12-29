@@ -1,15 +1,15 @@
 import { ClerkProvider } from "@clerk/nextjs";
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
+import { Archivo } from "next/font/google";
 import "./globals.css";
 import { SiteChrome } from "@/components/layout/SiteChrome";
 import { Providers } from "@/components/Providers";
 
-const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
+const archivo = Archivo({ subsets: ["latin"], axes: ["wdth"], variable: "--font-archivo" });
 
 export const metadata: Metadata = {
   title: "F&P Courier",
-  description: "Premium Logistics and Tracking",
+  description: "Same-day parcel delivery across Nairobi, with live tracking",
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
@@ -22,7 +22,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#1d4ed8",
+  themeColor: "#ff5a1f",
   width: "device-width",
   initialScale: 1,
 };
@@ -36,17 +36,19 @@ export default function RootLayout({
     <ClerkProvider
       appearance={{
         variables: {
-          colorPrimary: '#1d4ed8',
-          borderRadius: '0.5rem',
+          colorPrimary: '#14110f',
+          colorText: '#14110f',
+          borderRadius: '0.75rem',
+          fontFamily: 'inherit',
         },
         elements: {
-          formButtonPrimary: 'bg-blue-700 hover:bg-blue-800 text-white shadow-none normal-case',
-          footerActionLink: 'text-blue-700 hover:text-blue-800',
-        }
+          formButtonPrimary: 'bg-brand hover:bg-brand-hover text-ink font-semibold shadow-none normal-case',
+          footerActionLink: 'text-brand-strong hover:text-ink',
+        },
       }}
     >
-      <html lang="en" className={inter.variable}>
-        <body className="bg-slate-50 font-sans text-slate-900 antialiased">
+      <html lang="en" className={archivo.variable}>
+        <body className="bg-ground font-sans text-ink antialiased">
           <Providers>
             <SiteChrome>{children}</SiteChrome>
           </Providers>

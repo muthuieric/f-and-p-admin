@@ -1,126 +1,78 @@
 "use client";
 
-import { useState } from "react";
+import { SignInButton, SignUpButton, SignedIn, SignedOut, UserButton, useUser } from "@clerk/nextjs";
+import { Menu, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { SignInButton, SignUpButton, SignedIn, SignedOut, useUser, UserButton } from "@clerk/nextjs";
-import { Menu, X, Package, LayoutDashboard, Store } from "lucide-react";
+import { useState } from "react";
+import { Logo } from "@/components/brand/Logo";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
-export const Navigation = () => {
+const LINKS = [
+  { href: "/", label: "Home" },
+  { href: "/track", label: "Track a parcel" },
+];
+
+export function Navigation() {
   const { user } = useUser();
   const pathname = usePathname();
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const role = user?.publicMetadata?.role as string | null;
-
-  const toggleMenu = () => setIsMenuOpen(!isMenuOpen);
-  const closeMenu = () => setIsMenuOpen(false);
+  const [open, setOpen] = useState(false);
+  const role = user?.publicMetadata?.role;
+  const close = () => setOpen(false);
+  // Drivers work in the app, so they have no page of their own here
+  const home = role === "admin" ? { href: "/dashboard", label: "Dispatch" } : role === "driver" ? null : { href: "/portal", label: "My shipments" };
+  const onBrand = pathname === "/";
 
   return (
-    <nav className="bg-white border-b border-slate-200 shadow-sm fixed top-0 left-0 right-0 z-50 h-16">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-full">
-        <div className="flex justify-between h-full items-center">
-          {/* Logo */}
-          <Link href="/" onClick={closeMenu} className="flex items-center gap-2 group">
-            <div className="p-1.5 bg-blue-700 rounded-lg group-hover:bg-blue-700 transition-colors">
-              <Package className="h-5 w-5 text-white" />
-            </div>
-            <span className="text-lg font-bold text-slate-900">F&P Courier</span>
-          </Link>
+    <header className={cn("fixed inset-x-0 top-0 z-50 h-16 text-ink", onBrand ? "bg-brand" : "border-b border-stone-200 bg-white")}>
+      <div className="mx-auto flex h-full max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+        <Link href="/" onClick={close} aria-label="F&P Courier, home">
+          <Logo onBrand={onBrand} />
+        </Link>
 
-          {/* Desktop Navigation */}
-          <div className="hidden md:flex items-center gap-4">
-            <Link 
-              href="/" 
-              className={`text-sm font-medium transition-colors ${pathname === "/" ? "text-blue-700" : "text-slate-600 hover:text-blue-700"}`}
-            >
-              Home
+        <nav aria-label="Main" className="hidden items-center gap-1 md:flex">
+          {LINKS.map(({ href, label }) => (
+            <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined} className="rounded-lg px-3 py-2 text-sm font-semibold underline-offset-8 hover:underline aria-[current=page]:underline aria-[current=page]:decoration-2">
+              {label}
             </Link>
-            <Link 
-              href="/track" 
-              className={`text-sm font-medium transition-colors ${pathname === "/track" ? "text-blue-700" : "text-slate-600 hover:text-blue-700"}`}
-            >
-              Track
-            </Link>
+          ))}
+          <SignedOut>
+            <SignInButton mode="modal"><Button variant="ghost" className="hover:bg-ink/10">Sign in</Button></SignInButton>
+            <SignUpButton mode="modal"><Button className="ml-2 bg-ink text-white hover:bg-ink-raised">Create account</Button></SignUpButton>
+          </SignedOut>
+          <SignedIn>
+            {home && <Button asChild className="ml-2 mr-3 bg-ink text-white hover:bg-ink-raised"><Link href={home.href}>{home.label}</Link></Button>}
+            <UserButton />
+          </SignedIn>
+        </nav>
 
-            <SignedOut>
-              <div className="flex items-center gap-2">
-                <SignInButton mode="modal">
-                  <Button variant="ghost" className="text-slate-700 hover:text-blue-700">Sign In</Button>
-                </SignInButton>
-                <SignUpButton mode="modal">
-                  <Button className="bg-blue-700 hover:bg-blue-700 text-white">Sign Up</Button>
-                </SignUpButton>
-              </div>
-            </SignedOut>
-            
-            <SignedIn>
-              <div className="flex items-center gap-4">
-                {role === 'admin' && (
-                  <Button asChild variant="outline" size="sm" className="border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100">
-                      <Link href="/dashboard"><LayoutDashboard className="h-4 w-4" /> Admin Dashboard</Link>
-                    </Button>
-                )}
-                
-                {!role && (
-                  <Button asChild variant="outline" size="sm" className="border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100">
-                      <Link href="/portal"><Store className="h-4 w-4" /> My Portal</Link>
-                    </Button>
-                )}
-                
-                {/* User Button Added Here */}
-                <UserButton />
-              </div>
-            </SignedIn>
-          </div>
-
-          {/* Mobile Menu Toggle */}
-          <div className="md:hidden flex items-center gap-3">
-            <SignedIn>
-              <UserButton />
-            </SignedIn>
-            <button type="button" onClick={toggleMenu} aria-expanded={isMenuOpen} aria-label={isMenuOpen ? "Close menu" : "Open menu"} className="p-2 text-slate-600 hover:bg-slate-100 rounded-md">
-              {isMenuOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
-            </button>
-          </div>
+        <div className="flex items-center gap-2 md:hidden">
+          <SignedIn><UserButton /></SignedIn>
+          <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls="site-menu" aria-label={open ? "Close menu" : "Open menu"} className="-mr-2 grid size-11 place-items-center rounded-lg">
+            {open ? <X /> : <Menu />}
+          </button>
         </div>
       </div>
 
-      {/* Mobile Menu Dropdown */}
-      {isMenuOpen && (
-        <div className="md:hidden border-t border-slate-200 bg-white absolute w-full left-0 top-16 shadow-lg">
-          <div className="px-4 pt-2 pb-4 space-y-2">
-            <Link href="/" onClick={closeMenu} className="block px-3 py-2 rounded-md text-base font-medium text-slate-700 hover:bg-slate-50">
-              Home
+      {open && (
+        <nav id="site-menu" aria-label="Main" className="absolute inset-x-0 top-16 space-y-1 border-t border-stone-200 bg-white p-4 shadow-xl md:hidden">
+          {LINKS.map(({ href, label }) => (
+            <Link key={href} href={href} onClick={close} aria-current={pathname === href ? "page" : undefined} className="block rounded-lg px-3 py-3 font-semibold aria-[current=page]:bg-ground">
+              {label}
             </Link>
-            <Link href="/track" onClick={closeMenu} className="block px-3 py-2 rounded-md text-base font-medium text-slate-700 hover:bg-slate-50">
-              Track Package
-            </Link>
-
-            <SignedOut>
-              <div className="pt-4 flex flex-col gap-2">
-                <SignInButton mode="modal"><Button variant="outline" className="w-full justify-start">Sign In</Button></SignInButton>
-                <SignUpButton mode="modal"><Button className="w-full bg-blue-700 justify-start text-white">Sign Up</Button></SignUpButton>
-              </div>
-            </SignedOut>
-
-            <SignedIn>
-              <div className="pt-4 border-t border-slate-100 space-y-2">
-                 {role === 'admin' && (
-                    <Link href="/dashboard" onClick={closeMenu} className="block px-3 py-2 rounded-md text-base font-medium text-blue-700 bg-blue-50">
-                      Admin Dashboard
-                    </Link>
-                 )}
-                 {!role && (
-                    <Link href="/portal" onClick={closeMenu} className="block px-3 py-2 rounded-md text-base font-medium text-blue-700 bg-blue-50">
-                      My Portal
-                    </Link>
-                 )}
-              </div>
-            </SignedIn>
-          </div>
-        </div>
+          ))}
+          <SignedOut>
+            <div className="grid grid-cols-2 gap-2 pt-3">
+              <SignInButton mode="modal"><Button size="lg" variant="outline">Sign in</Button></SignInButton>
+              <SignUpButton mode="modal"><Button size="lg">Create account</Button></SignUpButton>
+            </div>
+          </SignedOut>
+          <SignedIn>
+            {home && <Button asChild size="lg" className="mt-3 w-full"><Link href={home.href} onClick={close}>{home.label}</Link></Button>}
+          </SignedIn>
+        </nav>
       )}
-    </nav>
+    </header>
   );
-};
+}

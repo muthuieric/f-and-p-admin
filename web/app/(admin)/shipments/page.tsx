@@ -3,6 +3,7 @@
 import { AlertTriangle, Package, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { RouteLine } from "@/components/brand/RouteLine";
 import { ConfirmDialog } from "@/components/common/form";
 import { DataTable, type Column } from "@/components/common/DataTable";
 import { FilterBar, focusSearch, toOptions } from "@/components/common/FilterBar";
@@ -32,14 +33,22 @@ const columns: Column<Shipment>[] = [
     header: "Tracking",
     cell: (s) => (
       <>
-        <p className="font-mono font-bold text-slate-950">{s.trackingNumber}</p>
-        <p className="text-xs text-slate-600">{formatDateTime(s.createdAt)}</p>
+        <p className="font-mono font-bold text-ink">{s.trackingNumber}</p>
+        <p className="text-xs text-stone-600">{formatDateTime(s.createdAt)}</p>
       </>
     ),
   },
   { header: "Status", cell: (s) => <><StatusBadge status={s.status} /><Failure s={s} /></> },
-  { header: "From", cell: (s) => <><p className="font-medium">{s.senderName || s.sender}</p><p className="max-w-44 truncate text-xs text-slate-600">{s.pickupAddress}</p></> },
-  { header: "To", cell: (s) => <><p className="font-medium">{s.receiverName}</p><p className="max-w-56 truncate text-xs text-slate-600">{s.destination}</p></> },
+  {
+    header: "Route",
+    className: "w-2/5 max-w-0",
+    cell: (s) => (
+      <RouteLine
+        from={<p className="truncate"><span className="font-semibold">{s.senderName || s.sender}</span> <span className="text-stone-600">{s.pickupAddress}</span></p>}
+        to={<p className="truncate"><span className="font-semibold">{s.receiverName}</span> <span className="text-stone-600">{s.destination}</span></p>}
+      />
+    ),
+  },
   { header: "Driver", cell: (s) => s.driver?.name ?? <span className="font-medium text-amber-900">Unassigned</span> },
   { header: "Payment", cell: (s) => <StatusBadge status={s.paymentStatus} /> },
 ];
@@ -132,9 +141,9 @@ export default function ShipmentsPage() {
               <span className="font-mono font-bold">{s.trackingNumber}</span>
               <StatusBadge status={s.status} />
             </span>
-            <span className="mt-2 block text-sm font-medium">{s.receiverName}</span>
-            <span className="block text-sm text-slate-700">{s.destination}</span>
-            <span className="mt-2 flex items-center justify-between text-sm text-slate-700">
+            <span className="mt-2 block text-sm font-semibold">{s.receiverName}</span>
+            <span className="block text-sm text-stone-700">{s.destination}</span>
+            <span className="mt-2 flex items-center justify-between text-sm text-stone-700">
               {s.driver?.name ?? "Unassigned"}
               <StatusBadge status={s.paymentStatus} prefix="Payment" />
             </span>

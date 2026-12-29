@@ -36,8 +36,8 @@ function Actions({ s }: { s: Shipment }) {
 
 const Code = ({ s }: { s: Shipment }) =>
   s.deliveryCode ? (
-    <p className="mt-2 text-xs text-slate-700">
-      Delivery code <strong className="font-mono text-sm tracking-widest text-slate-950">{s.deliveryCode}</strong>. Give it to the receiver only.
+    <p className="mt-2 text-xs text-stone-700">
+      Delivery code <strong className="mx-0.5 rounded bg-brand-soft px-1.5 py-0.5 font-mono text-sm tracking-widest text-ink">{s.deliveryCode}</strong>. Give it to the receiver only.
     </p>
   ) : null;
 
@@ -47,7 +47,7 @@ export default function CustomerPortal() {
   useRealtime({ payment_update: () => void list.mutate() });
   const book = <Button asChild><Link href="/portal/create"><Plus /> New shipment</Link></Button>;
   return (
-    <div className="px-4 py-6 lg:px-8">
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
       <PageHeader title="My shipments" description={user?.firstName ? `Signed in as ${user.firstName}` : undefined}>{book}</PageHeader>
       <DataTable
         list={list}
@@ -55,10 +55,10 @@ export default function CustomerPortal() {
         empty={{ icon: Package, title: "No shipments yet", hint: "Book your first pickup and follow it here.", action: book }}
         filters={<FilterBar list={list} searchLabel="Search tracking number, receiver or address" filters={[{ name: "status", label: "Status", options: toOptions(SHIPMENT_STATUSES) }]} />}
         columns={[
-          { header: "Tracking", cell: (s) => <><p className="font-mono font-bold">{s.trackingNumber}</p><p className="text-xs text-slate-600">{formatDate(s.createdAt)}</p></> },
+          { header: "Tracking", cell: (s) => <><p className="font-mono font-bold">{s.trackingNumber}</p><p className="text-xs text-stone-600">{formatDate(s.createdAt)}</p></> },
           { header: "Status", cell: (s) => <><StatusBadge status={s.status} />{s.status === "Failed" && s.failureReason && <p className="mt-1 text-xs text-red-900">{s.failureReason}</p>}<Code s={s} /></> },
-          { header: "To", cell: (s) => <><p className="font-medium">{s.receiverName}</p><p className="max-w-64 truncate text-xs text-slate-600">{s.destination}</p></> },
-          { header: "Payment", cell: (s) => <><StatusBadge status={s.paymentStatus} /><p className="mt-1 text-xs text-slate-600">{s.amountDue != null && formatMoney(s.amountDue)}</p></> },
+          { header: "To", cell: (s) => <><p className="font-medium">{s.receiverName}</p><p className="max-w-64 truncate text-xs text-stone-600">{s.destination}</p></> },
+          { header: "Payment", cell: (s) => <><StatusBadge status={s.paymentStatus} /><p className="mt-1 text-xs text-stone-600">{s.amountDue != null && formatMoney(s.amountDue)}</p></> },
           { header: "Actions", srOnly: true, cell: (s) => <Actions s={s} /> },
         ]}
         card={(s) => (

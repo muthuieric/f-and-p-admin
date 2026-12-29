@@ -7,13 +7,13 @@ export type Tone = "amber" | "sky" | "violet" | "blue" | "green" | "red" | "slat
 
 /** Text on background is at least 7:1, so badges stay readable in bright light. */
 export const TONES: Record<Tone, string> = {
-  amber: "bg-amber-100 text-amber-900 border-amber-300",
-  sky: "bg-sky-100 text-sky-900 border-sky-300",
-  violet: "bg-violet-100 text-violet-900 border-violet-300",
-  blue: "bg-blue-100 text-blue-900 border-blue-300",
-  green: "bg-emerald-100 text-emerald-900 border-emerald-300",
-  red: "bg-red-100 text-red-900 border-red-300",
-  slate: "bg-slate-100 text-slate-800 border-slate-300",
+  amber: "bg-amber-100 text-amber-900",
+  sky: "bg-sky-100 text-sky-900",
+  violet: "bg-violet-100 text-violet-900",
+  blue: "bg-blue-100 text-blue-900",
+  green: "bg-emerald-100 text-emerald-900",
+  red: "bg-red-100 text-red-900",
+  slate: "bg-stone-100 text-stone-800",
 };
 
 export const STATUS_META: Record<string, { tone: Tone; icon?: LucideIcon }> = {

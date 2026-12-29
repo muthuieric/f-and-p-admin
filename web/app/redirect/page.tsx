@@ -20,8 +20,8 @@ export default function RedirectPage() {
 
   return (
     <div className="flex flex-col items-center justify-center min-h-screen">
-      <Loader2 className="h-12 w-12 animate-spin text-blue-700" />
-      <p className="mt-4 text-lg text-slate-600">Redirecting you...</p>
+      <Loader2 className="h-12 w-12 animate-spin text-brand-strong" />
+      <p className="mt-4 text-lg text-stone-600">Redirecting you...</p>
     </div>
   );
 }

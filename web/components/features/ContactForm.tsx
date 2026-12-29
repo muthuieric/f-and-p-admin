@@ -17,8 +17,8 @@ export function ContactForm() {
     window.location.href = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(`Message from ${name}`)}&body=${encodeURIComponent(message)}`;
   };
   return (
-    <div className="rounded-lg bg-white p-6 text-slate-900 shadow-xl sm:p-8">
-      <h3 className="mb-6 text-2xl font-bold">Send us a message</h3>
+    <div className="self-start rounded-3xl bg-ground p-6 sm:p-10">
+      <h3 className="font-display mb-6 text-4xl">Send us a message</h3>
       <form className="space-y-4" onSubmit={submit}>
         <TextField label="Your name" required maxLength={120} autoComplete="name" value={name} onChange={setName} />
         <Field label="Message">

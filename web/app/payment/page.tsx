@@ -68,8 +68,8 @@ function Payment({ id, startWaiting }: { id: string; startWaiting: boolean }) {
     return (
       <div role="status" className="p-8 text-center">
         <CheckCircle2 aria-hidden className="mx-auto size-12 text-emerald-700" />
-        <h1 className="mt-3 text-xl font-bold">Payment received</h1>
-        <p className="mt-1 text-slate-700">{data.trackingNumber} is paid. {data.mpesaReceipt && <>Receipt <span className="font-mono font-semibold">{data.mpesaReceipt}</span>.</>}</p>
+        <h1 className="font-display mt-4 text-4xl">Payment received</h1>
+        <p className="mt-1 text-stone-700">{data.trackingNumber} is paid. {data.mpesaReceipt && <>Receipt <span className="font-mono font-semibold">{data.mpesaReceipt}</span>.</>}</p>
         <Button asChild className="mt-6"><Link href="/portal">Back to my shipments</Link></Button>
       </div>
     );
@@ -77,22 +77,23 @@ function Payment({ id, startWaiting }: { id: string; startWaiting: boolean }) {
   if (waiting) {
     return (
       <div role="status" className="p-8 text-center">
-        <Loader2 aria-hidden className="mx-auto size-10 animate-spin text-blue-700" />
-        <h1 className="mt-4 text-xl font-bold">Check your phone</h1>
-        <p className="mt-1 text-slate-700">Enter your M-Pesa PIN to pay for {data.trackingNumber}. This page updates by itself.</p>
+        <Loader2 aria-hidden className="mx-auto size-10 animate-spin text-brand-strong" />
+        <h1 className="font-display mt-5 text-4xl">Check your phone</h1>
+        <p className="mt-1 text-stone-700">Enter your M-Pesa PIN to pay for {data.trackingNumber}. This page updates by itself.</p>
       </div>
     );
   }
   const notice = error ? errorMessage(error) : data.paymentStatus === "Failed" ? `The last payment didn't go through${data.failureReason ? `: ${data.failureReason}` : ""}.` : timedOut ? "We haven't heard back from M-Pesa. If you entered your PIN, wait for the SMS before paying again." : null;
   return (
-    <form onSubmit={pay} className="space-y-5 p-6">
+    <form onSubmit={pay} className="space-y-6 p-6 sm:p-8">
       <div>
-        <h1 className="text-xl font-bold">Pay with M-Pesa</h1>
-        <p className="mt-1 text-slate-700">{data.trackingNumber}{data.amountDue != null && <>, <strong className="text-slate-950">{formatMoney(data.amountDue)}</strong></>}</p>
+        <h1 className="text-lg font-bold">Pay with M-Pesa</h1>
+        {data.amountDue != null && <p className="font-display mt-2 text-6xl tabular-nums">{formatMoney(data.amountDue)}</p>}
+        <p className="mt-2 text-stone-700">For shipment <span className="font-mono font-semibold text-ink">{data.trackingNumber}</span></p>
       </div>
-      {notice && <p role="alert" className="rounded-md border border-amber-400 bg-amber-50 px-3 py-2 text-sm text-amber-950">{notice}</p>}
+      {notice && <p role="alert" className="rounded-lg bg-amber-100 px-3 py-2 text-sm text-amber-950">{notice}</p>}
       <TextField label="M-Pesa number" type="tel" required maxLength={20} placeholder="0712 345 678" value={phone} onChange={setPhone} />
-      <Button type="submit" disabled={busy} className="h-12 w-full text-base">{busy && <Loader2 aria-hidden className="animate-spin" />}Send payment prompt</Button>
+      <Button type="submit" disabled={busy} size="lg" className="w-full">{busy && <Loader2 aria-hidden className="animate-spin" />}Send payment prompt</Button>
       <Button asChild variant="ghost" className="w-full"><Link href="/portal">Pay later</Link></Button>
     </form>
   );
@@ -108,7 +109,7 @@ function PaymentPageContent() {
 export default function PaymentPage() {
   return (
     <div className="mx-auto w-full max-w-md px-4 py-12">
-      <div className="overflow-hidden rounded-lg border border-slate-300 bg-white"><Suspense><PaymentPageContent /></Suspense></div>
+      <div className="overflow-hidden rounded-3xl bg-white"><Suspense><PaymentPageContent /></Suspense></div>
     </div>
   );
 }

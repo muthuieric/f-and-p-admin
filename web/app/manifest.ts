@@ -7,8 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: 'Premium Logistics and Tracking in Nairobi',
     start_url: '/',
     display: 'standalone',
-    background_color: '#ffffff',
-    theme_color: '#2563eb', // Matches your blue-600
+    background_color: '#efece7',
+    theme_color: '#ff5a1f',
     icons: [
       {
         src: '/icons/icon-192x192.png',

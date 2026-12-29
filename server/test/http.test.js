@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, it } from 'node:test';
+import { rangeStart } from '../src/routes/shipments.js';
 import { loadConfig } from '../src/config.js';
 import { buildApp, migrate, prisma, reset, seedShipment } from './helpers.js';
 import { redact } from '../src/lib/logger.js';
@@ -105,6 +106,20 @@ describe('http behaviour', () => {
     await as(ADMIN).put(`/api/shipments/${s.id}`).send({ status: 'Failed', failureReason: 'Refused' });
     const { body } = await as(ADMIN).get('/api/dashboard/stats');
     assert.deepEqual([body.pendingCount, body.failedCount], [0, 1]);
+  });
+
+  it('counts bookings and deliveries by Nairobi day', async () => {
+    const { as } = buildApp();
+    const nairobiMidnight = new Date(rangeStart('today'));
+    const day = (n, ms) => new Date(nairobiMidnight.getTime() - n * 86_400_000 + ms);
+    await seedShipment({ createdAt: day(1, 0) });
+    await seedShipment({ createdAt: day(1, -1000), status: 'Delivered', deliveredAt: day(1, 1000) });
+    await seedShipment({ createdAt: day(20, 0) });
+    const { body } = await as(ADMIN).get('/api/dashboard/stats');
+    assert.equal(body.daily.length, 14);
+    assert.deepEqual(body.daily.slice(-3).map((d) => [d.booked, d.delivered]), [[1, 0], [1, 1], [0, 0]]);
+    assert.equal(body.daily.reduce((n, d) => n + d.booked, 0), 2);
+    assert.deepEqual(body.byStatus, { Pending: 2, Delivered: 1 });
   });
 
   it('refuses unsafe production configuration', () => {

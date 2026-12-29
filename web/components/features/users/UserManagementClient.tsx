@@ -57,20 +57,20 @@ export default function UserManagementClient({ users, total, page, pageSize, que
   return (
     <>
       <PageHeader title="Users" description="Admins can see and change everything. Drivers can only use the driver app." />
-      <div aria-busy={pending} className="overflow-hidden rounded-lg border border-slate-300 bg-white">
-        <form onSubmit={search} role="search" className="flex gap-2 border-b border-slate-200 p-3">
+      <div aria-busy={pending} className="overflow-hidden rounded-2xl bg-white">
+        <form onSubmit={search} role="search" className="flex gap-2 border-b border-stone-200 p-3">
           <Input data-search type="search" aria-label="Search users by name or email" placeholder="Search name or email" value={text} onChange={(e) => setText(e.target.value)} className="h-10" />
           <Button type="submit" variant="outline" className="h-10">Search</Button>
         </form>
         {users.length === 0 ? (
           <EmptyState icon={Users} title="No users found">Try a different name or email address.</EmptyState>
         ) : (
-          <ul className="divide-y divide-slate-200">
+          <ul className="divide-y divide-stone-200">
             {users.map((u) => (
               <li key={u.id} className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center">
                 <div className="min-w-0 flex-1">
-                  <p className="font-semibold">{u.name}{u.id === currentUserId && <span className="font-normal text-slate-600"> (you)</span>}</p>
-                  <p className="truncate text-sm text-slate-700">{u.email}</p>
+                  <p className="font-semibold">{u.name}{u.id === currentUserId && <span className="font-normal text-stone-600"> (you)</span>}</p>
+                  <p className="truncate text-sm text-stone-700">{u.email}</p>
                 </div>
                 <Select value={u.role} disabled={pending || u.id === currentUserId} onValueChange={(role) => setChange({ user: u, role: role as Role })}>
                   <SelectTrigger aria-label={`Role for ${u.name}`} className="h-10! w-full sm:w-40"><SelectValue /></SelectTrigger>
@@ -80,7 +80,7 @@ export default function UserManagementClient({ users, total, page, pageSize, que
             ))}
           </ul>
         )}
-        <nav aria-label="User pages" className="flex items-center justify-between border-t border-slate-200 px-4 py-2.5 text-sm">
+        <nav aria-label="User pages" className="flex items-center justify-between border-t border-stone-200 px-4 py-2.5 text-sm">
           <span>Page {page} of {last}, {total} users</span>
           <div className="flex gap-1.5">
             <Button variant="outline" disabled={page <= 1 || pending} onClick={() => go(query, page - 1)}><ChevronLeft /> Previous</Button>

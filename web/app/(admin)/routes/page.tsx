@@ -42,7 +42,7 @@ export default function ZonesPage() {
         onOpen={crud.openForm}
         empty={{ icon: MapPinned, title: "No zones yet", hint: "Add the corridors your riders cover.", action: add }}
         columns={[
-          { header: "Zone", cell: (z) => <span className="font-semibold text-slate-950">{z.name}</span> },
+          { header: "Zone", cell: (z) => <span className="font-semibold text-ink">{z.name}</span> },
           { header: "Coverage", cell: (z) => z.description },
           { header: "Actions", srOnly: true, className: "w-12 text-right", cell: menu },
         ]}
@@ -50,7 +50,7 @@ export default function ZonesPage() {
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="font-semibold">{z.name}</p>
-              <p className="text-sm text-slate-700">{z.description}</p>
+              <p className="text-sm text-stone-700">{z.description}</p>
             </div>
             {menu(z)}
           </div>

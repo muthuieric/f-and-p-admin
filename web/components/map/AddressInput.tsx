@@ -90,12 +90,12 @@ export function AddressInput({ label, value, onChange, error, required, placehol
               className="h-10 bg-white pr-9"
             />
             {isLoading ? (
-              <Loader2 aria-hidden className="absolute right-3 top-3 size-4 animate-spin text-slate-500" />
+              <Loader2 aria-hidden className="absolute right-3 top-3 size-4 animate-spin text-stone-500" />
             ) : (
               value.point && <MapPin aria-hidden className="absolute right-3 top-3 size-4 text-emerald-700" />
             )}
             {places.length > 0 && (
-              <ul id={listId} role="listbox" aria-label="Suggested addresses" className="absolute inset-x-0 top-11 z-20 max-h-64 overflow-y-auto rounded-md border border-slate-300 bg-white py-1 shadow-lg">
+              <ul id={listId} role="listbox" aria-label="Suggested addresses" className="absolute inset-x-0 top-11 z-20 max-h-64 overflow-y-auto rounded-md border border-stone-300 bg-white py-1 shadow-lg">
                 {places.map((p, i) => (
                   <li
                     key={`${p.lat},${p.lng},${i}`}
@@ -107,7 +107,7 @@ export function AddressInput({ label, value, onChange, error, required, placehol
                       e.preventDefault();
                       choose(p);
                     }}
-                    className={cn("cursor-pointer px-3 py-2.5 text-sm hover:bg-blue-50", i === active && "bg-blue-100")}
+                    className={cn("cursor-pointer px-3 py-2.5 text-sm hover:bg-brand-soft", i === active && "bg-brand-soft")}
                   >
                     {p.label}
                   </li>

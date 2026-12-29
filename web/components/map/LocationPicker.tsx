@@ -41,7 +41,7 @@ export function LocationPicker({ initial, onConfirm }: { initial: LatLng | null;
 
   return (
     <div>
-      <div className="h-[50dvh] border-y border-slate-300">
+      <div className="h-[50dvh] border-y border-stone-300">
         <MapView
           label="Choose a location"
           markers={point ? [{ id: "pin", kind: "pin", position: point, label: "Selected location. Drag to adjust.", draggable: true }] : []}
@@ -51,7 +51,7 @@ export function LocationPicker({ initial, onConfirm }: { initial: LatLng | null;
         />
       </div>
       <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
-        <p aria-live="polite" className="flex-1 text-sm text-slate-800">
+        <p aria-live="polite" className="flex-1 text-sm text-stone-800">
           {!point ? "No location selected yet." : outside ? "That point is outside our service area." : isLoading ? "Finding the address…" : text}
         </p>
         <Button type="button" variant="outline" onClick={locate} disabled={locating}>

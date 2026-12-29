@@ -40,10 +40,10 @@ export function FilterBar<T>({ list, searchLabel, filters = [] }: { list: ListSt
   }, [text, setFilter]);
 
   return (
-    <div className="flex flex-col gap-2 border-b border-slate-200 p-3 sm:flex-row sm:flex-wrap sm:items-center">
+    <div className="flex flex-col gap-2 border-b border-stone-200 p-3 sm:flex-row sm:flex-wrap sm:items-center">
       {searchLabel && (
         <div className="relative min-w-56 flex-1">
-          <Search aria-hidden className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-500" />
+          <Search aria-hidden className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-stone-500" />
           <Input
             data-search
             type="search"

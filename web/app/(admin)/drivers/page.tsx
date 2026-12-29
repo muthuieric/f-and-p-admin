@@ -62,9 +62,9 @@ export default function DriversPage() {
         empty={{ icon: UserRound, title: "No drivers yet", hint: "Add your first driver to start assigning shipments.", action: add }}
         filters={<FilterBar list={list} searchLabel="Search name, email or phone" filters={[{ name: "status", label: "Status", options: toOptions(STATUSES) }]} />}
         columns={[
-          { header: "Driver", cell: (d) => <><p className="font-semibold text-slate-950">{d.name}</p><p className="text-xs text-slate-600">{lastSeen(d)}</p></> },
-          { header: "Contact", cell: (d) => <><p>{d.phone}</p><p className="text-xs text-slate-600">{d.email}</p></> },
-          { header: "Vehicle", cell: (d) => d.vehicle ? <span className="font-mono font-medium">{d.vehicle.licensePlate}</span> : <span className="text-slate-600">None</span> },
+          { header: "Driver", cell: (d) => <><p className="font-semibold text-ink">{d.name}</p><p className="text-xs text-stone-600">{lastSeen(d)}</p></> },
+          { header: "Contact", cell: (d) => <><p>{d.phone}</p><p className="text-xs text-stone-600">{d.email}</p></> },
+          { header: "Vehicle", cell: (d) => d.vehicle ? <span className="font-mono font-medium">{d.vehicle.licensePlate}</span> : <span className="text-stone-600">None</span> },
           { header: "Status", cell: (d) => <StatusBadge status={d.status} /> },
           { header: "Actions", srOnly: true, className: "w-12 text-right", cell: menu },
         ]}
@@ -72,9 +72,9 @@ export default function DriversPage() {
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 space-y-1 text-sm">
               <p className="flex flex-wrap items-center gap-2 text-base font-semibold">{d.name} <StatusBadge status={d.status} /></p>
-              <a href={`tel:${d.phone}`} className="block text-blue-800 underline">{d.phone}</a>
-              <p className="truncate text-slate-700">{d.email}</p>
-              <p className="text-slate-700">{d.vehicle?.licensePlate ?? "No vehicle"} · {lastSeen(d)}</p>
+              <a href={`tel:${d.phone}`} className="block text-brand-strong underline">{d.phone}</a>
+              <p className="truncate text-stone-700">{d.email}</p>
+              <p className="text-stone-700">{d.vehicle?.licensePlate ?? "No vehicle"} · {lastSeen(d)}</p>
             </div>
             {menu(d)}
           </div>

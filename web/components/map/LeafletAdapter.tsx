@@ -25,14 +25,14 @@ const PIN = '<path d="M16 1C8.8 1 3 6.8 3 14c0 9.600 13 25 13 25s13-15.400 13-25
 // This markup is built from fixed values and numbers only, never from user text
 function markerIcon({ kind, heading, stale, selected }: MapMarker) {
   if (kind === "rider") {
-    const color = stale ? "#475569" : "#1d4ed8";
+    const color = stale ? "#6b625a" : "#ff5a1f";
     const arrow = heading == null ? "" : `<path d="M22 1l6 9H16z" fill="${color}" transform="rotate(${Math.round(heading)} 22 22)"/>`;
     return L.divIcon({
       className: "",
       iconSize: [44, 44],
       iconAnchor: [22, 22],
       popupAnchor: [0, -18],
-      html: `<svg width="44" height="44" viewBox="0 0 44 44" opacity="${stale ? 0.75 : 1}">${arrow}<circle cx="22" cy="22" r="${selected ? 14 : 12}" fill="${color}" stroke="#fff" stroke-width="3"/><path d="M16 18h7v7h-7zM23 20h3l2 2.500v2.500h-5z" fill="#fff"/></svg>`,
+      html: `<svg width="44" height="44" viewBox="0 0 44 44" opacity="${stale ? 0.75 : 1}">${arrow}<circle cx="22" cy="22" r="${selected ? 14 : 12}" fill="${color}" stroke="${stale ? "#fff" : "#14110f"}" stroke-width="3"/><path d="M16 18h7v7h-7zM23 20h3l2 2.500v2.500h-5z" fill="${stale ? "#fff" : "#14110f"}"/></svg>`,
     });
   }
   if (kind === "stop") {
@@ -40,7 +40,7 @@ function markerIcon({ kind, heading, stale, selected }: MapMarker) {
     return L.divIcon({
       className: "",
       iconSize: [size, size],
-      html: `<span style="display:block;width:${size}px;height:${size}px;border-radius:50%;background:${selected ? "#c2410c" : "#0f172a"};border:3px solid #fff;box-shadow:0 1px 4px rgb(0 0 0/.5)"></span>`,
+      html: `<span style="display:block;width:${size}px;height:${size}px;border-radius:50%;background:${selected ? "#ff5a1f" : "#14110f"};border:3px solid #fff;box-shadow:0 1px 4px rgb(0 0 0/.5)"></span>`,
     });
   }
   return L.divIcon({
@@ -48,7 +48,7 @@ function markerIcon({ kind, heading, stale, selected }: MapMarker) {
     iconSize: [32, 40],
     iconAnchor: [16, 39],
     popupAnchor: [0, -36],
-    html: `<svg width="32" height="40" viewBox="0 0 32 40" fill="${kind === "destination" ? "#c2410c" : "#1d4ed8"}">${PIN}</svg>`,
+    html: `<svg width="32" height="40" viewBox="0 0 32 40" fill="${kind === "destination" ? "#14110f" : "#d9430c"}">${PIN}</svg>`,
   });
 }
 
@@ -56,7 +56,7 @@ const clusterIcon = (count: number) =>
   L.divIcon({
     className: "",
     iconSize: [38, 38],
-    html: `<span style="display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:#0f172a;color:#fff;font:700 13px/1 sans-serif;border:3px solid #fff;box-shadow:0 1px 4px rgb(0 0 0/.5)">${count}</span>`,
+    html: `<span style="display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:#14110f;color:#fff;font:700 13px/1 sans-serif;border:3px solid #fff;box-shadow:0 1px 4px rgb(0 0 0/.5)">${count}</span>`,
   });
 
 function Focus({ focus }: Pick<MapViewProps, "focus">) {
@@ -137,10 +137,10 @@ export default function LeafletAdapter(props: MapViewProps) {
       <TileLayer {...TILES} maxZoom={19} />
       <AutoResize />
       {circles.map((c) => (
-        <Circle key={c.id} center={c.center} radius={c.radiusM} pathOptions={{ color: "#c2410c", weight: 1.5, fillOpacity: 0.1 }} />
+        <Circle key={c.id} center={c.center} radius={c.radiusM} pathOptions={{ color: "#14110f", weight: 1.5, fillOpacity: 0.1 }} />
       ))}
       {lines.map((l) => (
-        <Polyline key={l.id} positions={l.path} pathOptions={{ color: "#1d4ed8", weight: 5, opacity: 0.8, dashArray: l.dashed ? "8 10" : undefined }} />
+        <Polyline key={l.id} positions={l.path} pathOptions={{ color: "#14110f", weight: 5, opacity: 0.85, dashArray: l.dashed ? "8 10" : undefined }} />
       ))}
       <Markers {...props} />
       <Focus focus={focus} />

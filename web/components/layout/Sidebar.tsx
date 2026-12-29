@@ -1,10 +1,11 @@
 "use client";
 
 import { UserButton } from "@clerk/nextjs";
-import { Keyboard, Menu, Package, Store, X } from "lucide-react";
+import { Keyboard, Menu, Store, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
+import { Logo } from "@/components/brand/Logo";
 import { Kbd } from "@/components/common/states";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useShortcuts } from "@/hooks/use-shortcuts";
@@ -31,12 +32,12 @@ export function Sidebar() {
     ...Object.fromEntries(ADMIN_SECTIONS.map((s) => [`g ${s.key}`, () => router.push(s.href)])),
   });
 
-  const item = "flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-white";
+  const item = "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-white";
 
   return (
     <>
-      <header className="fixed inset-x-0 top-0 z-30 flex h-14 items-center justify-between bg-slate-950 px-4 text-white lg:hidden">
-        <span className="font-bold">F&amp;P Dispatch</span>
+      <header className="fixed inset-x-0 top-0 z-30 flex h-14 items-center justify-between bg-ink px-4 text-white lg:hidden">
+        <Logo suffix="Dispatch" className="text-xl" />
         <div className="flex items-center gap-3">
           <UserButton />
           <button
@@ -55,13 +56,12 @@ export function Sidebar() {
       <aside
         id="admin-nav"
         className={cn(
-          "fixed inset-y-0 left-0 z-20 flex w-60 flex-col bg-slate-950 pt-14 text-slate-200 transition-[transform,visibility] lg:visible lg:static lg:translate-x-0 lg:pt-0",
+          "fixed inset-y-0 left-0 z-20 flex w-60 flex-col bg-ink pt-14 text-stone-200 transition-[transform,visibility] lg:visible lg:static lg:translate-x-0 lg:pt-0",
           isOpen ? "visible translate-x-0" : "invisible -translate-x-full",
         )}
       >
-        <div className="hidden h-14 items-center gap-2.5 px-5 lg:flex">
-          <Package aria-hidden className="size-5 text-blue-400" />
-          <span className="font-bold text-white">F&amp;P Dispatch</span>
+        <div className="hidden px-6 pb-3 pt-6 text-white lg:block">
+          <Logo suffix="Dispatch" />
         </div>
         <nav aria-label="Dispatch" className="flex-1 space-y-0.5 overflow-y-auto px-3 py-3">
           {ADMIN_SECTIONS.map(({ name, href, icon: Icon }) => {
@@ -72,7 +72,7 @@ export function Sidebar() {
                 href={href}
                 onClick={() => setIsOpen(false)}
                 aria-current={current ? "page" : undefined}
-                className={cn(item, current ? "bg-blue-700 text-white" : "hover:bg-slate-800 hover:text-white")}
+                className={cn(item, current ? "bg-brand font-semibold text-ink" : "hover:bg-ink-raised hover:text-white")}
               >
                 <Icon aria-hidden className="size-4.5" />
                 {name}
@@ -80,19 +80,19 @@ export function Sidebar() {
             );
           })}
         </nav>
-        <div className="space-y-0.5 border-t border-slate-800 p-3">
-          <button type="button" onClick={() => setShowKeys(true)} className={cn(item, "hidden hover:bg-slate-800 lg:flex")}>
+        <div className="space-y-0.5 border-t border-white/10 p-3">
+          <button type="button" onClick={() => setShowKeys(true)} className={cn(item, "hidden hover:bg-ink-raised lg:flex")}>
             <Keyboard aria-hidden className="size-4.5" /> Shortcuts
           </button>
-          <Link href="/portal" className={cn(item, "hover:bg-slate-800")}>
+          <Link href="/portal" className={cn(item, "hover:bg-ink-raised")}>
             <Store aria-hidden className="size-4.5" /> Customer portal
           </Link>
           <div className="hidden px-3 py-2 lg:block">
-            <UserButton showName appearance={{ elements: { userButtonOuterIdentifier: { color: "#e2e8f0" } } }} />
+            <UserButton showName appearance={{ elements: { userButtonOuterIdentifier: { color: "#e7e5e4" } } }} />
           </div>
         </div>
       </aside>
-      {isOpen && <div aria-hidden className="fixed inset-0 z-10 bg-slate-950/50 lg:hidden" onClick={() => setIsOpen(false)} />}
+      {isOpen && <div aria-hidden className="fixed inset-0 z-10 bg-ink/50 lg:hidden" onClick={() => setIsOpen(false)} />}
 
       <Dialog open={showKeys} onOpenChange={setShowKeys}>
         <DialogContent>
@@ -106,7 +106,7 @@ export function Sidebar() {
                 <dt>
                   <Kbd>{keys}</Kbd>
                 </dt>
-                <dd className="text-slate-700">{what}</dd>
+                <dd className="text-stone-700">{what}</dd>
               </div>
             ))}
           </dl>

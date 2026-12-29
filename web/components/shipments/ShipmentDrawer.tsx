@@ -16,19 +16,19 @@ import type { DriverOption, Shipment } from "@/types";
 
 const Row = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="grid grid-cols-[7.5rem_1fr] gap-3 py-1.5 text-sm">
-    <dt className="text-slate-600">{label}</dt>
-    <dd className="min-w-0 break-words font-medium text-slate-950">{children}</dd>
+    <dt className="text-stone-600">{label}</dt>
+    <dd className="min-w-0 break-words font-medium text-ink">{children}</dd>
   </div>
 );
 const Section = ({ title, children }: { title: string; children: ReactNode }) => (
-  <section className="border-t border-slate-200 px-5 py-4">
-    <h3 className="mb-2 text-sm font-semibold text-slate-950">{title}</h3>
+  <section className="border-t border-stone-200 px-5 py-4">
+    <h3 className="mb-2 text-sm font-semibold text-ink">{title}</h3>
     {children}
   </section>
 );
 const PhoneLink = ({ phone }: { phone?: string | null }) =>
   phone ? (
-    <a href={`tel:${phone}`} className="inline-flex items-center gap-1.5 text-blue-800 underline underline-offset-2">
+    <a href={`tel:${phone}`} className="inline-flex items-center gap-1.5 text-brand-strong underline underline-offset-2">
       <Phone aria-hidden className="size-3.5" />
       {phone}
     </a>
@@ -64,14 +64,14 @@ export function ShipmentDrawer({ id, preview, drivers, onClose, onEdit, onDelete
   return (
     <DialogPrimitive.Root open={Boolean(id)} onOpenChange={(open) => !open && onClose()}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-slate-950/40 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
+        <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-ink/40 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
         <DialogPrimitive.Content
           aria-describedby={undefined}
           className="fixed inset-y-0 right-0 z-40 flex w-full flex-col bg-white shadow-2xl outline-none data-[state=open]:animate-in data-[state=open]:slide-in-from-right sm:max-w-lg"
         >
           <header className="flex items-center justify-between gap-3 px-5 py-4">
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-              <DialogPrimitive.Title className="font-mono text-lg font-bold">{s?.trackingNumber ?? "Shipment"}</DialogPrimitive.Title>
+              <DialogPrimitive.Title className="font-mono text-xl font-bold">{s?.trackingNumber ?? "Shipment"}</DialogPrimitive.Title>
               {s && <StatusBadge status={s.status} />}
             </div>
             <DialogPrimitive.Close asChild>
@@ -92,7 +92,7 @@ export function ShipmentDrawer({ id, preview, drivers, onClose, onEdit, onDelete
             )}
             {s && (
               <>
-                <div className="grid grid-cols-2 gap-3 border-t border-slate-200 bg-slate-50 px-5 py-4">
+                <div className="grid grid-cols-2 gap-3 border-t border-stone-200 bg-ground/60 px-5 py-4">
                   <SelectField label="Status" value={s.status} options={toOptions(SHIPMENT_STATUSES)} onChange={(v) => onQuickUpdate(s, { status: v as Shipment["status"] })} />
                   <SelectField
                     label="Driver"
@@ -109,8 +109,8 @@ export function ShipmentDrawer({ id, preview, drivers, onClose, onEdit, onDelete
                   <p className="border-t border-red-300 bg-red-50 px-5 py-3 text-sm font-medium text-red-950">Delivery failed: {s.failureReason ?? "no reason given"}</p>
                 )}
                 {s.deliveryCode && (
-                  <div className="border-t border-slate-200 px-5 py-3 text-sm text-slate-700">
-                    Delivery code <span className="ml-1 font-mono text-base font-bold tracking-widest text-slate-950">{s.deliveryCode}</span>
+                  <div className="border-t border-stone-200 px-5 py-3 text-sm text-stone-700">
+                    Delivery code <span className="ml-1 font-mono text-base font-bold tracking-widest text-ink">{s.deliveryCode}</span>
                     <p className="text-xs">Share it with the receiver only. The rider enters it on delivery.</p>
                   </div>
                 )}
@@ -131,7 +131,7 @@ export function ShipmentDrawer({ id, preview, drivers, onClose, onEdit, onDelete
                     {s.podMethod && (
                       <Row label="Proof">
                         {s.signatureUrl ? (
-                          <a href={s.signatureUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-blue-800 underline underline-offset-2">
+                          <a href={s.signatureUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-brand-strong underline underline-offset-2">
                             <FileSignature aria-hidden className="size-3.5" /> View signature
                           </a>
                         ) : (
@@ -162,7 +162,7 @@ export function ShipmentDrawer({ id, preview, drivers, onClose, onEdit, onDelete
           </div>
 
           {s && (
-            <footer className="flex gap-2 border-t border-slate-300 px-5 py-3">
+            <footer className="flex gap-2 border-t border-stone-300 px-5 py-3">
               <Button disabled={!data} onClick={() => data && onEdit(data)}>
                 <Pencil /> Edit
               </Button>
