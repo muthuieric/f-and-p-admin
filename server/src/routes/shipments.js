@@ -60,7 +60,10 @@ export function shipmentsRouter({ prisma, config, requireRole, idempotent, limit
       ? await prisma.driver.findUnique({ where: { id: shipment.driverId }, select: { id: true, name: true, lastLat: true, lastLng: true, lastHeading: true, lastLocationAt: true } })
       : null;
     const active = shipment.status === 'In Transit';
-    if (req.actor.role !== 'admin') delete shipment.riderPay; // between us and the rider
+    if (req.actor.role !== 'admin') { // between us and the rider
+      delete shipment.riderPay;
+      delete shipment.riderKm;
+    }
     res.json({ ...shipment, driver, deliveryCode: active ? deliveryCode(config.DELIVERY_OTP_SECRET, shipment.id) : null });
   });
 

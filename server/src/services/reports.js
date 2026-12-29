@@ -64,7 +64,7 @@ const COLUMNS = [
   ['Tracking number', (s) => s.trackingNumber], ['Booked', (s) => nairobi(s.createdAt)], ['Status', (s) => s.status],
   ['Sender', (s) => s.senderName ?? s.sender], ['Receiver', (s) => s.receiverName], ['Destination', (s) => s.destination],
   ['Rider', (s) => s.driver?.name], ['Delivered', (s) => nairobi(s.deliveredAt)], ['Failure reason', (s) => s.failureReason],
-  ['Your reference', (s) => s.reference], ['Collected for the shop KES', (s) => (s.goodsStatus === 'Paid' ? s.goodsAmount : null)], ['Rider pay KES', (s) => s.riderPay], ['Rating', (s) => s.rating],
+  ['Your reference', (s) => s.reference], ['Collected for the shop KES', (s) => (s.goodsStatus === 'Paid' ? s.goodsAmount : null)], ['Rider km', (s) => s.riderKm], ['Rider pay KES', (s) => s.riderPay], ['Rating', (s) => s.rating],
   ['Payment method', (s) => s.paymentMethod], ['Payment', (s) => s.paymentStatus], ['Price KES', (s) => (s.amountDue == null ? null : Number(s.amountDue))],
   ['Paid KES', (s) => (s.amountPaid == null ? null : Number(s.amountPaid))], ['Paid on', (s) => nairobi(s.paidAt)], ['M-Pesa receipt', (s) => s.mpesaReceipt],
 ];

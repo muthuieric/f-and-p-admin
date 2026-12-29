@@ -131,6 +131,7 @@ model Shipment {
   claim           Claim?
 
   riderPay        Int?      // What the rider earned, fixed when the job is delivered
+  riderKm         Float?    // The road distance that pay was worked out from
   rating          Int?
   ratingComment   String?
   ratedAt         DateTime?

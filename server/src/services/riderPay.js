@@ -1,11 +1,21 @@
 import { z } from 'zod';
+import { logger } from '../lib/logger.js';
 import { utc } from '../lib/sql.js';
 import { audit } from './audit.js';
 
 const KEY = 'riderPay';
-export const riderPayRules = z.object({ enabled: z.boolean(), perDelivery: z.number().int().min(0).max(100_000) });
-const OFF = Object.freeze({ enabled: false, perDelivery: 0 });
+export const riderPayRules = z.object({
+  enabled: z.boolean(),
+  perDelivery: z.number().int().min(0).max(100_000),
+  // Missing in rules saved before pay per km existed
+  includedKm: z.number().min(0).max(1000).default(0),
+  perKm: z.number().int().min(0).max(10_000).default(0),
+});
+const OFF = Object.freeze({ enabled: false, perDelivery: 0, includedKm: 0, perKm: 0 });
 const WEEKS = 8;
+
+/** Without a known distance, only the fixed part is paid. */
+export const payOf = (r, km) => r.perDelivery + Math.round(Math.max(0, (km ?? 0) - r.includedKm) * r.perKm);
 
 /** Monday 00:00 in Nairobi, `back` weeks ago. */
 export function weekStart(back = 0, now = new Date()) {
@@ -15,7 +25,7 @@ export function weekStart(back = 0, now = new Date()) {
   return new Date(local.getTime() - 3 * 3_600_000);
 }
 
-export function createRiderPayService({ prisma }) {
+export function createRiderPayService({ prisma, pricing }) {
   async function rules() {
     const parsed = riderPayRules.safeParse((await prisma.setting.findUnique({ where: { key: KEY } }))?.value);
     return parsed.success ? parsed.data : OFF;
@@ -23,9 +33,15 @@ export function createRiderPayService({ prisma }) {
   return {
     rules,
     /** Stored on the job when it is delivered, so a new rate never changes past pay. */
-    async forDelivery() {
+    async forDelivery(shipment) {
       const r = await rules();
-      return r.enabled ? r.perDelivery : null;
+      if (!r.enabled) return { riderPay: null, riderKm: null };
+      let km = null;
+      if (r.perKm) {
+        // A map problem must not stop a delivery from being saved
+        km = await pricing.distanceKm(shipment).catch((error) => { logger.error('rider distance failed', { error }); return null; });
+      }
+      return { riderPay: payOf(r, km), riderKm: km == null ? null : Math.round(km * 10) / 10 };
     },
     async save(ctx, value) {
       await prisma.$transaction([

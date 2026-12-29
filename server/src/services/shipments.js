@@ -34,7 +34,7 @@ const lateNote = (at) => (Date.now() - at > 60_000 ? { occurredAt: at } : {});
 /** Clears what the earlier attempt recorded when dispatch reopens a finished job. */
 const reopened = (before, to) => {
   if (!['Delivered', 'Failed'].includes(before.status) || ['Delivered', 'Failed'].includes(to)) return {};
-  return { arrivedAt: null, deliveredAt: null, podMethod: null, signatureUrl: null, photoUrl: null, receivedBy: null, riderPay: null, failedFrom: null, ...(to === 'Pending' && { acceptedAt: null }) };
+  return { arrivedAt: null, deliveredAt: null, podMethod: null, signatureUrl: null, photoUrl: null, receivedBy: null, riderPay: null, riderKm: null, failedFrom: null, ...(to === 'Pending' && { acceptedAt: null }) };
 };
 
 export const RIDER_FIELDS = {
@@ -75,11 +75,11 @@ export function createShipmentService({ prisma, realtime, cache, alerts, sms, pr
 
   /** Changes status only if it is still `from`, so two people can't overwrite each other. */
   async function transition(ctx, shipment, to, extra = {}, at = new Date()) {
-    const pay = to === 'Delivered' && shipment.driverId ? await riderPay.forDelivery() : null;
+    const pay = to === 'Delivered' && shipment.driverId ? await riderPay.forDelivery(shipment) : { riderPay: null, riderKm: null };
     const updated = await prisma.$transaction(async (tx) => {
       const { count } = await tx.shipment.updateMany({
         where: { id: shipment.id, status: shipment.status },
-        data: { ...extra, status: to, ...(to === 'Delivered' && { riderPay: pay }), ...(to === 'Failed' && { failedFrom: shipment.status }), ...(to === 'Delivered' && { deliveredAt: at, failureReason: null }) },
+        data: { ...extra, status: to, ...(to === 'Delivered' && pay), ...(to === 'Failed' && { failedFrom: shipment.status }), ...(to === 'Delivered' && { deliveredAt: at, failureReason: null }) },
       });
       if (!count) throw conflict('STATUS_CHANGED', 'This shipment was just updated by someone else. Refresh and try again.');
       await audit(tx, ctx, 'shipment.status_changed', 'shipment', shipment.id, {

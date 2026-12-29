@@ -47,20 +47,27 @@ export function createPricingService({ prisma, geocoder }) {
     return parsed.success ? parsed.data : NO_PRICING;
   }
 
+  /** Road distance from pickup to delivery, or null unless both are on the map. */
+  async function distanceKm({ pickupLat, pickupLng, destLat, destLng }) {
+    if ([pickupLat, pickupLng, destLat, destLng].some((n) => n == null)) return null;
+    const key = [pickupLat, pickupLng, destLat, destLng].map((n) => n.toFixed(5)).join(',');
+    return distances.wrap(key, QUOTE_MS, async () =>
+      (await geocoder.route({ lat: pickupLat, lng: pickupLng }, { lat: destLat, lng: destLng })).distanceM / 1000);
+  }
+
   /** The price, or null when prices are off or either address isn't pinned on the map. */
   async function quote({ pickupLat, pickupLng, destLat, destLng, weight }) {
     if ([pickupLat, pickupLng, destLat, destLng].some((n) => n == null)) return null;
     const r = await rules();
     if (!r.enabled) return null;
-    const key = [pickupLat, pickupLng, destLat, destLng].map((n) => n.toFixed(5)).join(',');
-    const km = await distances.wrap(key, QUOTE_MS, async () =>
-      (await geocoder.route({ lat: pickupLat, lng: pickupLng }, { lat: destLat, lng: destLng })).distanceM / 1000);
+    const km = await distanceKm({ pickupLat, pickupLng, destLat, destLng });
     return { amount: priceOf(r, km, parseKg(weight)), distanceKm: Math.round(km * 10) / 10 };
   }
 
   return {
     rules,
     quote,
+    distanceKm,
     async save(ctx, value) {
       await prisma.$transaction([
         prisma.setting.upsert({ where: { key: KEY }, update: { value }, create: { key: KEY, value } }),

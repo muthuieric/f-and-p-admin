@@ -5,7 +5,7 @@ import { slotWindow } from '../src/lib/slots.js';
 import { monthEnd } from '../src/services/finance.js';
 import { createGeocoder } from '../src/services/geocoding.js';
 import { receiverKey } from '../src/services/receiver.js';
-import { weekStart } from '../src/services/riderPay.js';
+import { payOf, weekStart } from '../src/services/riderPay.js';
 import { CALLBACK_SECRET, buildApp, callbackBody, migrate, prisma, reset, seedDriver, seedShipment } from './helpers.js';
 
 before(migrate);
@@ -351,6 +351,33 @@ describe('rider pay', () => {
     const me = await shop();
     await prisma.shipment.update({ where: { id: s.id }, data: { customerId: me.id } });
     assert.equal('riderPay' in (await as(SHOP).get(`/api/shipments/${s.id}`)).body, false);
+  });
+  it('adds pay per km beyond the included distance, and stores the distance', async () => {
+    let asked = 0;
+    const { as } = buildApp({ geocoder: { route: async () => { asked++; return { distanceM: 9_400, durationS: 1, path: [], estimated: false }; } } });
+    const d = await seedDriver();
+    await as(ADMIN).put('/api/settings/rider-pay').send({ enabled: true, perDelivery: 100, includedKm: 3, perKm: 20 });
+    const pins = { pickupLat: -1.28, pickupLng: 36.82, destLat: -1.26, destLng: 36.8 };
+    const deliver = async (data) => {
+      const s = await seedShipment({ driverId: d.id, status: 'In Transit', ...data });
+      assert.equal((await as(RIDER).post(`/api/shipments/${s.id}/signature`).send({ signature: PNG })).body.status, 'Delivered');
+      const { riderPay, riderKm } = await row(s.id);
+      return [riderPay, riderKm];
+    };
+    assert.deepEqual(await deliver(pins), [228, 9.4]); // 100 + 6.4 x 20
+    assert.deepEqual(await deliver({}), [100, null]); // not on the map
+    assert.equal(asked, 1);
+    assert.equal(payOf({ perDelivery: 100, includedKm: 3, perKm: 20 }, 2), 100);
+  });
+  it('still saves the delivery when the map fails, and reads rules saved before pay per km', async () => {
+    const { as } = buildApp({ geocoder: { route: async () => { throw new Error('down'); } } });
+    const d = await seedDriver();
+    await prisma.setting.create({ data: { key: 'riderPay', value: { enabled: true, perDelivery: 150 } } });
+    assert.deepEqual((await as(ADMIN).get('/api/settings/rider-pay')).body, { enabled: true, perDelivery: 150, includedKm: 0, perKm: 0 });
+    await as(ADMIN).put('/api/settings/rider-pay').send({ enabled: true, perDelivery: 150, includedKm: 0, perKm: 10 });
+    const s = await seedShipment({ driverId: d.id, status: 'In Transit', pickupLat: -1, pickupLng: 36, destLat: -1, destLng: 36.1 });
+    await as(RIDER).post(`/api/shipments/${s.id}/signature`).send({ signature: PNG });
+    assert.deepEqual([(await row(s.id)).status, (await row(s.id)).riderPay], ['Delivered', 150]);
   });
   it('starts weeks on Monday', () => {
     assert.equal(weekStart(0, new Date('2026-06-14T20:59:00Z')).toISOString(), '2026-06-07T21:00:00.000Z'); // Sunday night

@@ -81,21 +81,27 @@ function PricingForm({ rules, onSaved }: { rules: PricingRules; onSaved: (r: Pri
 function RiderPayForm({ rules }: { rules: RiderPayRules }) {
   const api = useApiClient();
   const [enabled, setEnabled] = useState(rules.enabled);
-  const [amount, setAmount] = useState(String(rules.perDelivery));
+  const [text, setText] = useState({ perDelivery: String(rules.perDelivery), includedKm: String(rules.includedKm ?? 0), perKm: String(rules.perKm ?? 0) });
+  const set = (key: keyof typeof text) => (value: string) => setText((t) => ({ ...t, [key]: value }));
+  const next: RiderPayRules = { enabled, perDelivery: Number(text.perDelivery || 0), includedKm: Number(text.includedKm || 0), perKm: Number(text.perKm || 0) };
+  const example = next.perDelivery + Math.round(Math.max(0, 10 - next.includedKm) * next.perKm);
   const save = (e: FormEvent) => {
     e.preventDefault();
-    void api.put("/settings/rider-pay", { enabled, perDelivery: Number(amount || 0) }).then(() => toast.success("Rider pay saved")).catch((error) => void toast.error("Not saved", { description: errorMessage(error) }));
+    void api.put("/settings/rider-pay", next).then(() => toast.success("Rider pay saved")).catch((error) => void toast.error("Not saved", { description: errorMessage(error) }));
   };
   return (
     <form onSubmit={save} className="mt-4 space-y-4 rounded-2xl bg-white p-5">
       <label className="flex cursor-pointer items-start gap-3">
         <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} className="mt-1 size-5 accent-ink" />
-        <span><span className="block font-semibold">Pay riders per delivery</span><span className="text-sm text-stone-700">Riders see their weekly total in the app. Jobs that are already delivered keep the old rate.</span></span>
+        <span><span className="block font-semibold">Pay riders for each delivery</span><span className="text-sm text-stone-700">Riders see their weekly total in the app. Jobs that are already delivered keep the old rate.</span></span>
       </label>
-      <div className="flex flex-wrap items-end gap-3">
-        <TextField label="For each delivery (KES)" type="number" inputMode="numeric" required min={0} step={1} className="w-56" value={amount} onChange={setAmount} />
-        <Button type="submit" className="h-10">Save rider pay</Button>
+      <div className="grid gap-4 border-t border-stone-200 pt-4 sm:grid-cols-3">
+        <TextField label="For each delivery (KES)" type="number" inputMode="numeric" required min={0} step={1} value={text.perDelivery} onChange={set("perDelivery")} />
+        <TextField label="Distance included (km)" type="number" inputMode="decimal" required min={0} step={0.1} hint="Covered by the amount per delivery." value={text.includedKm} onChange={set("includedKm")} />
+        <TextField label="Each extra km (KES)" type="number" inputMode="numeric" required min={0} step={1} hint="Leave at 0 to pay the same for any distance." value={text.perKm} onChange={set("perKm")} />
       </div>
+      <p aria-live="polite" className="text-sm text-stone-700">A 10 km delivery pays the rider <strong className="text-ink">{formatMoney(example)}</strong>. Distance is by road from pickup to delivery. If either address isn&apos;t on the map, only the fixed amount is paid.</p>
+      <Button type="submit">Save rider pay</Button>
     </form>
   );
 }

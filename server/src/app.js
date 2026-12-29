@@ -65,7 +65,7 @@ export function createApp({ prisma, config, overrides = {} }) {
   const alerts = createJobAlerts({ prisma, sendPush: overrides.sendPush ?? createExpoSender() });
   const sms = createReceiverSms({ config, sendSms: overrides.sendSms ?? createSmsSender(config) });
   const pricing = createPricingService(base);
-  const riderPay = createRiderPayService(base);
+  const riderPay = createRiderPayService({ ...base, pricing });
   const shipments = createShipmentService({ ...base, alerts, sms, pricing, riderPay, notify: overrides.notify });
   const deps = {
     ...base,

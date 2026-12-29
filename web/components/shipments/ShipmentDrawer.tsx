@@ -165,6 +165,7 @@ export function ShipmentDrawer({ id, preview, drivers, onClose, onEdit, onDelete
                     {s.reference && <Row label="Shop's order">{s.reference}</Row>}
                     {s.declaredValue != null && <Row label="Value">{formatMoney(s.declaredValue)}</Row>}
                     {s.goodsAmount != null && <Row label="Collect for shop"><span className="flex flex-wrap items-center gap-2">{formatMoney(s.goodsAmount)} <StatusBadge status={s.goodsStatus === "None" ? "Unpaid" : s.goodsStatus ?? "Unpaid"} /></span></Row>}
+                    {s.riderPay != null && <Row label="Rider earned">{formatMoney(s.riderPay)}{s.riderKm != null && ` for ${s.riderKm} km`}</Row>}
                     <Row label="Price">{formatMoney(s.amountDue)}</Row>
                     <Row label="Payment">
                       <span className="flex flex-wrap items-center gap-2">

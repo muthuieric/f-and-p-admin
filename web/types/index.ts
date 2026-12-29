@@ -134,6 +134,7 @@ export interface Shipment {
   rating?: number | null;
   ratingComment?: string | null;
   riderPay?: number | null;
+  riderKm?: number | null;
   paidAt?: string | null;
   claim?: { status: ClaimStatus } | null;
   paymentStatus: PaymentStatus;
@@ -241,6 +242,8 @@ export interface ApiKey {
 export interface RiderPayRules {
   enabled: boolean;
   perDelivery: number;
+  includedKm: number;
+  perKm: number;
 }
 
 export interface Payment {
