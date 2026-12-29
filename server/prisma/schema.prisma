@@ -114,8 +114,21 @@ model Driver {
   Vehicle   Vehicle?
   locations Location[]
   shipments Shipment[]
+  pushTokens PushToken[]
 
   @@index([createdAt, id])
+}
+
+// Phones that receive job alerts. A shared phone belongs to whoever signed in last.
+model PushToken {
+  token     String   @id
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt // renewed each time the app opens
+
+  driverId  String
+  driver    Driver   @relation(fields: [driverId], references: [id], onDelete: Cascade)
+
+  @@index([driverId])
 }
 
 model Vehicle {

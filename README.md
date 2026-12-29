@@ -29,9 +29,11 @@ cd web && npm run typecheck && npm run lint && npm test && npm run build
 2. `npm run migrate` in `server/`. It only adds tables, columns and indexes, and replaces two indexes, so the old API keeps working.
 3. Set the new environment variables (below) and deploy the API.
 4. Deploy the web app.
-5. Release the driver app. Old versions can still update deliveries, but they stop sending live positions and receiving payment results.
+5. Release the driver app as a new build. Riders get job alerts only from this version on. Old versions can still update deliveries, but they stop sending live positions and receiving payment results.
 
 ## Environment variables to set
+
+Job alerts to riders need no variable here, but Android phones need Firebase set up first: see the driver app's README.
 
 Every variable is described in [`server/.env.example`](server/.env.example) and [`web/.env.example`](web/.env.example).
 
@@ -54,6 +56,7 @@ In Clerk, add `{"metadata": "{{user.public_metadata}}"}` to the session token. T
 - Book a prepaid shipment for a small amount, pay it, and see the receipt appear without reloading. Then cancel a prompt and retry it.
 - Assign the shipment to a driver. On a real phone: accept, scan three times, then deliver with a signature. Repeat with a delivery code.
 - During delivery, open `/track` in a private window and watch the rider move. Turn on flight mode: "Last known position" appears after five minutes. Turn it off: the missed route is sent.
+- Close the driver app, assign that driver a job, and see the alert arrive. Tap it: the job opens. Under Drivers, "Job alerts are off" marks drivers to phone instead.
 - Report a failed delivery, and find it in the dashboard and the audit log.
 
 ## Known limits

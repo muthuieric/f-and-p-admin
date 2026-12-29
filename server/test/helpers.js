@@ -28,7 +28,7 @@ export async function reset() {
 
 /** Tokens look like "admin:user_a", so tests need no Clerk account. */
 export function buildApp({ env = {}, ...overrides } = {}) {
-  const calls = { stk: [], emails: [], uploads: [], roles: [] };
+  const calls = { stk: [], emails: [], uploads: [], roles: [], pushes: [] };
   const config = loadConfig({
     NODE_ENV: 'test', DATABASE_URL: url, CLERK_SECRET_KEY: 'test',
     MPESA_CALLBACK_SECRET: CALLBACK_SECRET, MPESA_CALLBACK_URL: 'https://example.test/cb',
@@ -48,6 +48,7 @@ export function buildApp({ env = {}, ...overrides } = {}) {
       },
       mpesa: { stkPush: async (args) => { calls.stk.push(args); return { CheckoutRequestID: `ws_${calls.stk.length}_${Date.now()}`, ResponseCode: '0' }; } },
       uploadSignature: async (_file, tracking) => { calls.uploads.push(tracking); return `https://img.test/${tracking}.png`; },
+      sendPush: async (messages) => { calls.pushes.push(...messages); return []; },
       notify: async (...args) => { calls.emails.push(args); },
       geocoder: { route: async () => ({ distanceM: 1000, durationS: 300, path: [], estimated: false }) },
       ...overrides,

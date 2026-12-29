@@ -10,11 +10,11 @@ import { RIDER_FIELDS } from '../services/shipments.js';
 const ACTIVE = ['Pending', 'Collected', 'Warehouse', 'In Transit'];
 const contains = (fields, q) => (q ? { OR: fields.map((f) => ({ [f]: { contains: q, mode: 'insensitive' } })) } : {});
 
-export function driversRouter({ prisma, requireRole, idempotent, limiters, drivers, shipments, payments, cache }) {
+export function driversRouter({ prisma, requireRole, idempotent, limiters, drivers, shipments, payments, alerts, cache }) {
   const router = Router();
   const admin = requireRole('admin');
   const rider = requireRole('driver');
-  const present = ({ Vehicle, clerkId, ...d }) => ({ ...d, vehicle: Vehicle ?? null, linked: !clerkId.startsWith('manual_') });
+  const present = ({ Vehicle, clerkId, _count, ...d }) => ({ ...d, vehicle: Vehicle ?? null, linked: !clerkId.startsWith('manual_'), ...(_count && { alertsOn: _count.pushTokens > 0 }) });
 
   // --- Rider ---
   // Kept for installed app builds, which expect a plain array
@@ -43,13 +43,26 @@ export function driversRouter({ prisma, requireRole, idempotent, limiters, drive
     res.json({ success: true, message: 'Prompt sent', ...result });
   });
 
+  // Not idempotent(): both can be repeated without harm
+  router.post('/push-token', rider, async (req, res) => {
+    const { token } = schemas.pushToken.parse(req.body);
+    await alerts.register((await drivers.current(req.actor)).id, token);
+    res.status(204).end();
+  });
+
+  router.delete('/push-token', rider, async (req, res) => {
+    const { token } = schemas.pushToken.parse(req.body);
+    await alerts.unregister((await drivers.current(req.actor)).id, token);
+    res.status(204).end();
+  });
+
   // --- Dispatch ---
   router.get('/list-all', admin, async (req, res) => {
     const { q, status, ...page } = pageQuery.extend({ q: schemas.search, status: schemas.anyOr(z.enum(['Active', 'On Leave', 'Inactive'])) }).parse(req.query);
     const result = await paginate(prisma.driver, {
       page,
       where: { ...contains(['name', 'email', 'phone'], q), ...(status && { status }) },
-      include: { Vehicle: { select: { id: true, licensePlate: true } } },
+      include: { Vehicle: { select: { id: true, licensePlate: true } }, _count: { select: { pushTokens: true } } },
     });
     res.json({ ...result, data: result.data.map(present) });
   });

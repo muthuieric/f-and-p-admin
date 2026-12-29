@@ -25,6 +25,7 @@ import { vehiclesRouter } from './routes/vehicles.js';
 import { createCustomerService } from './services/customers.js';
 import { createDriverService } from './services/drivers.js';
 import { createGeocoder } from './services/geocoding.js';
+import { createExpoSender, createJobAlerts } from './services/jobAlerts.js';
 import { createLocationService } from './services/locations.js';
 import { createMpesaClient } from './services/mpesaService.js';
 import { createPaymentService } from './services/payments.js';
@@ -50,13 +51,15 @@ export function createApp({ prisma, config, overrides = {} }) {
     mpesa: overrides.mpesa ?? createMpesaClient(config),
     uploadSignature: overrides.uploadSignature ?? uploadToImageKit,
   };
+  const alerts = createJobAlerts({ prisma, sendPush: overrides.sendPush ?? createExpoSender() });
   const deps = {
     ...base,
+    alerts,
     drivers: createDriverService({ prisma, getUser: users.get }),
     customers: createCustomerService({ prisma, getUser: users.get }),
     locations: createLocationService(base),
     payments: createPaymentService(base),
-    shipments: createShipmentService({ ...base, notify: overrides.notify }),
+    shipments: createShipmentService({ ...base, alerts, notify: overrides.notify }),
   };
 
   const app = express();

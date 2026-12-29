@@ -68,6 +68,7 @@ const driverFields = {
   email: z.email().transform((v) => v.toLowerCase()),
   status: z.enum(['Active', 'On Leave', 'Inactive']),
 };
+export const pushToken = z.object({ token: z.string().max(200).regex(/^Expo(nent)?PushToken\[[^\]\s]+\]$/, 'Must be an Expo push token') });
 export const createDriver = z.object({ ...driverFields, status: driverFields.status.default('Active') });
 export const updateDriver = z.object(driverFields).partial();
 

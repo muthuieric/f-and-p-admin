@@ -19,6 +19,12 @@ export const canRiderMove = (from, to) => RIDER_TRANSITIONS[from]?.includes(to) 
 const ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'; // no 0/O, 1/I/L
 export const newTrackingNumber = () => `FP${Array.from({ length: 8 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('')}`;
 
+/** Clears what the earlier attempt recorded when dispatch reopens a finished job. */
+const reopened = (before, to) => {
+  if (!['Delivered', 'Failed'].includes(before.status) || ['Delivered', 'Failed'].includes(to)) return {};
+  return { arrivedAt: null, deliveredAt: null, podMethod: null, signatureUrl: null, ...(to === 'Pending' && { acceptedAt: null }) };
+};
+
 export const RIDER_FIELDS = {
   id: true, trackingNumber: true, status: true, paymentStatus: true, paymentMethod: true, amountDue: true, amountPaid: true,
   mpesaReceipt: true, sender: true, senderName: true, senderPhone: true, pickupAddress: true, pickupLat: true, pickupLng: true,
@@ -27,7 +33,7 @@ export const RIDER_FIELDS = {
   deliveredAt: true, driverId: true, createdAt: true, updatedAt: true,
 };
 
-export function createShipmentService({ prisma, realtime, cache, notify = sendDeliveryConfirmation }) {
+export function createShipmentService({ prisma, realtime, cache, alerts, notify = sendDeliveryConfirmation }) {
   const changed = (shipment) => {
     cache.invalidate('dashboard:');
     cache.invalidate(`track:${shipment.trackingNumber}`);
@@ -41,6 +47,7 @@ export function createShipmentService({ prisma, realtime, cache, notify = sendDe
       return row;
     });
     changed(shipment);
+    alerts.shipmentChanged(null, shipment);
     return shipment;
   }
 
@@ -52,7 +59,12 @@ export function createShipmentService({ prisma, realtime, cache, notify = sendDe
         data: { ...extra, status: to, ...(to === 'Delivered' && { deliveredAt: new Date(), failureReason: null }) },
       });
       if (!count) throw conflict('STATUS_CHANGED', 'This shipment was just updated by someone else. Refresh and try again.');
-      await audit(tx, ctx, 'shipment.status_changed', 'shipment', shipment.id, { from: shipment.status, to });
+      await audit(tx, ctx, 'shipment.status_changed', 'shipment', shipment.id, {
+        from: shipment.status,
+        to,
+        // Reopening clears the proof from the shipment, so this is the only record of it
+        ...(shipment.podMethod && extra.podMethod === null && { previousProof: { method: shipment.podMethod, signatureUrl: shipment.signatureUrl, deliveredAt: shipment.deliveredAt } }),
+      });
       return tx.shipment.findUnique({ where: { id: shipment.id } });
     });
     changed(updated);
@@ -85,9 +97,11 @@ export function createShipmentService({ prisma, realtime, cache, notify = sendDe
     if (shipment.acceptedAt) return shipment;
     if (shipment.status !== 'Pending') throw conflict('INVALID_TRANSITION', 'Only pending jobs can be accepted.');
     const updated = await prisma.$transaction(async (tx) => {
-      const row = await tx.shipment.update({ where: { id }, data: { acceptedAt: new Date() } });
+      // Dispatch may have moved or closed the job since it was read above
+      const { count } = await tx.shipment.updateMany({ where: { id, driverId: driver.id, status: 'Pending', acceptedAt: null }, data: { acceptedAt: new Date() } });
+      if (!count) throw conflict('STATUS_CHANGED', 'This job was just changed. Refresh and try again.');
       await audit(tx, ctx, 'shipment.accepted', 'shipment', id);
-      return row;
+      return tx.shipment.findUnique({ where: { id } });
     });
     changed(updated);
     return updated;
@@ -138,11 +152,12 @@ export function createShipmentService({ prisma, realtime, cache, notify = sendDe
       });
     }
     if (status && status !== before.status) {
-      after = await transition(ctx, before, status, status === 'Failed' ? {} : { failureReason: null });
+      after = await transition(ctx, before, status, { ...(status !== 'Failed' && { failureReason: null }), ...reopened(before, status) });
     } else if (fields.length) {
       changed(after);
     }
     if (before.driverId && before.driverId !== after.driverId) realtime.driverTasksChanged(before.driverId);
+    alerts.shipmentChanged(before, after);
     return after;
   }
 
@@ -154,6 +169,7 @@ export function createShipmentService({ prisma, realtime, cache, notify = sendDe
       audit(prisma, ctx, 'shipment.deleted', 'shipment', id, { trackingNumber: shipment.trackingNumber, status: shipment.status }),
     ]);
     changed({ ...shipment, status: 'Deleted' });
+    alerts.shipmentChanged(shipment, null);
   }
 
   /** Loads a shipment if this user may see it. */

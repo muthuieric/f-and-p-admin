@@ -29,6 +29,8 @@ export interface Driver {
   status: DriverStatus;
   /** False until the driver signs in to the app for the first time */
   linked: boolean;
+  /** True once a phone is set up to get job alerts. Missing until the API with it is deployed */
+  alertsOn?: boolean;
   vehicle: { id: string; licensePlate: string } | null;
   lastLocationAt?: string | null;
 }

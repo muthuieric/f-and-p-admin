@@ -20,7 +20,7 @@ export async function sendDeliveryConfirmation(toEmail, trackingNumber, receiver
       subject: `Your shipment ${trackingNumber} has been delivered`,
       html: `
         <div style="font-family: Arial, sans-serif; line-height: 1.6;">
-          <h2 style="color: #1d4ed8;">Shipment delivered</h2>
+          <h2 style="color: #b03503;">Shipment delivered</h2>
           <p>Hello,</p>
           <p>Your shipment <strong>${escapeHtml(trackingNumber)}</strong> was delivered to <strong>${escapeHtml(receiverName)}</strong>.</p>
           <p>Thank you for trusting F&amp;P Courier!</p>

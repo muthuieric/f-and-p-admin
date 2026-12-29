@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, UserRound } from "lucide-react";
+import { BellOff, Plus, UserRound } from "lucide-react";
 import { useState } from "react";
 import { ConfirmDialog, RowMenu, useCrud } from "@/components/common/CrudPage";
 import { DataTable } from "@/components/common/DataTable";
@@ -39,6 +39,10 @@ function DriverForm({ open, driver, onClose, onSave }: { open: boolean; driver?:
   );
 }
 
+/** Dispatch should phone these drivers about a new job: the app can't alert them. */
+const noAlerts = (d: Driver) => d.linked && d.status !== "Inactive" && d.alertsOn === false;
+const AlertsOff = () => <p className="flex items-center gap-1 text-xs font-semibold text-amber-900"><BellOff aria-hidden className="size-3.5" /> Job alerts are off</p>;
+
 const lastSeen = (d: Driver) => (!d.linked ? "Not signed in yet" : d.lastLocationAt ? `Seen ${formatAgo(d.lastLocationAt)}` : "No location yet");
 
 export default function DriversPage() {
@@ -62,7 +66,7 @@ export default function DriversPage() {
         empty={{ icon: UserRound, title: "No drivers yet", hint: "Add your first driver to start assigning shipments.", action: add }}
         filters={<FilterBar list={list} searchLabel="Search name, email or phone" filters={[{ name: "status", label: "Status", options: toOptions(STATUSES) }]} />}
         columns={[
-          { header: "Driver", cell: (d) => <><p className="font-semibold text-ink">{d.name}</p><p className="text-xs text-stone-600">{lastSeen(d)}</p></> },
+          { header: "Driver", cell: (d) => <><p className="font-semibold text-ink">{d.name}</p><p className="text-xs text-stone-600">{lastSeen(d)}</p>{noAlerts(d) && <AlertsOff />}</> },
           { header: "Contact", cell: (d) => <><p>{d.phone}</p><p className="text-xs text-stone-600">{d.email}</p></> },
           { header: "Vehicle", cell: (d) => d.vehicle ? <span className="font-mono font-medium">{d.vehicle.licensePlate}</span> : <span className="text-stone-600">None</span> },
           { header: "Status", cell: (d) => <StatusBadge status={d.status} /> },
@@ -75,6 +79,7 @@ export default function DriversPage() {
               <a href={`tel:${d.phone}`} className="block text-brand-strong underline">{d.phone}</a>
               <p className="truncate text-stone-700">{d.email}</p>
               <p className="text-stone-700">{d.vehicle?.licensePlate ?? "No vehicle"} · {lastSeen(d)}</p>
+              {noAlerts(d) && <AlertsOff />}
             </div>
             {menu(d)}
           </div>
