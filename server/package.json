@@ -17,7 +17,7 @@
   "license": "ISC",
   "description": "F&P Courier Backend",
   "dependencies": {
-    "@clerk/express": "^1.7.48",
+    "@clerk/express": "^2.1.112",
     "@prisma/client": "^6.17.1",
     "@sentry/node": "^11.30.0",
     "axios": "^1.13.2",
