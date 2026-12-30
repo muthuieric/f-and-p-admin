@@ -1,5 +1,25 @@
 version: 2
 updates:
-  - { package-ecosystem: npm, directory: /server, schedule: { interval: weekly }, open-pull-requests-limit: 5 }
-  - { package-ecosystem: npm, directory: /web, schedule: { interval: weekly }, open-pull-requests-limit: 5 }
-  - { package-ecosystem: github-actions, directory: /, schedule: { interval: monthly } }
+  - package-ecosystem: npm
+    directory: /server
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+    groups:
+      # These two must always be the same version, or the build fails
+      prisma: { patterns: ["prisma", "@prisma/*"] }
+    ignore:
+      # Prisma 7 and later need changes to the schema and database setup, so upgrade by hand
+      - { dependency-name: "prisma", update-types: ["version-update:semver-major"] }
+      - { dependency-name: "@prisma/*", update-types: ["version-update:semver-major"] }
+
+  - package-ecosystem: npm
+    directory: /web
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+    groups:
+      # React refuses to run when these versions differ
+      react: { patterns: ["react", "react-dom", "@types/react", "@types/react-dom"] }
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
